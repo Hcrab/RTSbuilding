@@ -51,7 +51,7 @@ class PlacedBlockTrackerLargeDataTest {
     }
 
     @Test
-    void compressedV1LoadsEveryLegacyRecordAcrossOldLimit() throws IOException {
+    void compressedV1CompactsOversizedLegacyRecordsToRetainedWindow() throws IOException {
         long[] positions = new long[LARGE_RECORD_COUNT];
         for (int i = 0; i < positions.length; i++) {
             positions[i] = position(i).asLong();
@@ -61,7 +61,13 @@ class PlacedBlockTrackerLargeDataTest {
 
         PlacedBlockTrackerData loaded = compressedRoundTrip(legacy);
 
-        for (int i = 0; i < positions.length; i++) {
+        int evictedPrefix = positions.length - PlacedBlockTrackerData.MAX_RETAINED_ENTRIES;
+        assertEquals(PlacedBlockTrackerData.MAX_RETAINED_ENTRIES, loaded.size());
+        for (int i = 0; i < evictedPrefix; i++) {
+            BlockPos pos = position(i);
+            assertEquals(null, loaded.captureSnapshot(pos), pos::toString);
+        }
+        for (int i = evictedPrefix; i < positions.length; i++) {
             BlockPos pos = position(i);
             assertEquals(PlacedBlockTrackerData.CredentialSnapshot.legacy(null, i + 1L),
                     loaded.captureSnapshot(pos), pos::toString);

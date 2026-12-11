@@ -36,14 +36,15 @@ public final class RtsCullingManager {
     private final RtsSelectionBoxAnimator boxAnimator = new RtsSelectionBoxAnimator();
     private final List<RtsCullingBox> boxes = new CopyOnWriteArrayList<>();
     private final Set<BlockPos> revealedBlocks = ConcurrentHashMap.newKeySet();
-    private boolean managementMode;
+    private final Set<Long> revealedPositionsPacked = ConcurrentHashMap.newKeySet();
+    private volatile boolean managementMode;
     private int nextId = 1;
     private int selectedId = -1;
     private int hoveredId = -1;
-    private BlockPos firstCorner;
-    private BlockPos secondCorner;
-    private int previewHeight = DEFAULT_HEIGHT;
-    private Phase phase = Phase.IDLE;
+    private volatile BlockPos firstCorner;
+    private volatile BlockPos secondCorner;
+    private volatile int previewHeight = DEFAULT_HEIGHT;
+    private volatile Phase phase = Phase.IDLE;
     private Runnable stateChangeListener = () -> { };
 
     public boolean isManagementMode() {
@@ -373,18 +374,24 @@ public final class RtsCullingManager {
     }
 
     public boolean shouldCullWorldBlock(BlockPos pos) {
+        return pos != null && shouldCullWorldBlock(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    public boolean shouldCullWorldBlock(int x, int y, int z) {
         RtsCullingBox preview = activePreviewBox();
-        if ((!hasWorldCullBoxes() && preview == null) || pos == null) {
+        if (boxes.isEmpty() && preview == null) {
             return false;
         }
-        BlockPos immutable = pos.immutable();
-        if (revealedBlocks.contains(immutable)) {
+        if (!revealedPositionsPacked.isEmpty()
+                && revealedPositionsPacked.contains(BlockPos.asLong(x, y, z))) {
             return false;
         }
-        if (boxes.stream().anyMatch(box -> box.contains(immutable))) {
-            return true;
+        for (RtsCullingBox box : boxes) {
+            if (box.contains(x, y, z)) {
+                return true;
+            }
         }
-        return preview != null && preview.contains(immutable);
+        return preview != null && preview.contains(x, y, z);
     }
 
     public double distanceAfterCulledBlock(Vec3 origin, Vec3 direction, BlockPos pos, double maxDistance) {
@@ -412,6 +419,7 @@ public final class RtsCullingManager {
             return;
         }
         if (revealedBlocks.add(immutable)) {
+            revealedPositionsPacked.add(immutable.asLong());
             markBlockDirty(immutable);
             notifyStateChanged();
         }
@@ -433,6 +441,7 @@ public final class RtsCullingManager {
         this.managementMode = false;
         this.boxes.clear();
         this.revealedBlocks.clear();
+        this.revealedPositionsPacked.clear();
         this.nextId = 1;
         this.selectedId = -1;
         this.hoveredId = -1;
@@ -456,10 +465,12 @@ public final class RtsCullingManager {
             }
         }
         if (restoredRevealedBlocks != null) {
-            restoredRevealedBlocks.stream()
-                    .filter(java.util.Objects::nonNull)
-                    .map(BlockPos::immutable)
-                    .forEach(this.revealedBlocks::add);
+            for (BlockPos raw : restoredRevealedBlocks) {
+                if (raw == null) continue;
+                BlockPos immutable = raw.immutable();
+                this.revealedBlocks.add(immutable);
+                this.revealedPositionsPacked.add(immutable.asLong());
+            }
         }
         // 新状态就绪后再同步旧区域：仍被新盒覆盖的 Visual 保持移除，其余 Visual 会恢复。
         previousBoxes.forEach(this::markBoxDirty);

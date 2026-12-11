@@ -145,6 +145,7 @@ public final class RtsLinkedHandlerResolutionService {
             return;
         }
         List<IItemHandler> rawHandlers = new ArrayList<>(handlers.size());
+        List<Boolean> allowStoreFlags = new ArrayList<>(handlers.size());
         for (LinkedHandler lh : handlers) {
             IItemHandler h = lh.handler();
             if (h instanceof LinkedItemHandlerView view) {
@@ -152,8 +153,9 @@ public final class RtsLinkedHandlerResolutionService {
             } else {
                 rawHandlers.add(h);
             }
+            allowStoreFlags.add(lh.allowStore());
         }
-        RtsStorageTickService.INSTANCE.registerPlayer(player, rawHandlers);
+        RtsStorageTickService.INSTANCE.registerPlayerWithStorePermissions(player, rawHandlers, allowStoreFlags);
     }
 
     // ======================================================================

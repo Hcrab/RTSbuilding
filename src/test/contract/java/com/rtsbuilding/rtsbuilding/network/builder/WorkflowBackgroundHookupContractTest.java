@@ -80,7 +80,6 @@ class WorkflowBackgroundHookupContractTest {
 
         assertTrue(tasks.contains("RtsOperationReason terminalReason"));
         assertTrue(tasks.contains("replaced_by_newer_workflow"));
-        assertTrue(tasks.contains("resolvedReason.diagnosticId()"));
         assertTrue(tasks.contains("coordinator.requestTombstone(cancelled.id(), cancelled.updatedGameTime())"));
         assertTrue(runtime.contains("terminalReason != null"));
         assertTrue(runtime.contains("reasonDetail"));

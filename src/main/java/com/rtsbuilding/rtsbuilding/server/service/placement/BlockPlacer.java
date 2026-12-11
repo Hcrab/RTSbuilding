@@ -11,6 +11,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 import javax.annotation.Nullable;
 
@@ -50,7 +51,7 @@ public final class BlockPlacer {
      * 在放置回调和方块实体初始化完成后，按世界最终状态写入真实 owner/Block ID。
      */
     public static void trackPlaced(ServerLevel level, BlockPos pos, ServerPlayer owner) {
-        if (level == null || pos == null || owner == null) return;
+        if (level == null || pos == null || owner == null || owner instanceof FakePlayer) return;
         PlacedBlockTrackerData.get(level).markPlaced(pos, owner.getUUID(), level.getBlockState(pos));
     }
 

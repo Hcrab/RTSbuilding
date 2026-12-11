@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Pseudo
 @Mixin(targets = "snownee.jade.overlay.WailaTickHandler", remap = false)
 public final class WailaTickHandlerMixin {
-    @ModifyVariable(method = "tickClient", at = @At("STORE"), ordinal = 0)
+    @ModifyVariable(method = "tickClient", at = @At("STORE"), ordinal = 0, remap = false, require = 0)
     private HitResult rtsbuilding$keepRtsRayTraceCallbackReachable(HitResult target) {
         if (target != null || !(Minecraft.getInstance().screen instanceof BuilderScreen)) {
             return target;

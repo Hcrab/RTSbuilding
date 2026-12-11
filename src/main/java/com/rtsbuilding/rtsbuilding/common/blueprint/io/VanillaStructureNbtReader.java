@@ -28,6 +28,8 @@ import java.util.List;
  * 还包含一个从已解压的 {@link CompoundTag} 直接解析的公开方法，用于持久化恢复路径。
  */
 public final class VanillaStructureNbtReader {
+    private static final int MAX_PARSED_BLOCKS = 1_000_000;
+    private static final long MAX_DECOMPRESSED_NBT_BYTES = 32L * 1024L * 1024L;
 
     private VanillaStructureNbtReader() {
     }
@@ -69,8 +71,9 @@ public final class VanillaStructureNbtReader {
 
         Vec3i size = readSize(root);
         ListTag blockList = root.getList("blocks", Tag.TAG_COMPOUND);
+        int blockLimit = Math.min(blockList.size(), MAX_PARSED_BLOCKS);
         List<RtsBlueprintBlock> out = new ArrayList<>();
-        for (int i = 0; i < blockList.size(); i++) {
+        for (int i = 0; i < blockLimit; i++) {
             CompoundTag blockTag = blockList.getCompound(i);
             int stateIndex = blockTag.getInt("state");
             if (stateIndex < 0 || stateIndex >= palette.size()) {
@@ -113,7 +116,7 @@ public final class VanillaStructureNbtReader {
     /** 读取并解压 NBT 数据 */
     private static CompoundTag readCompressed(byte[] data, String fileName) throws BlueprintParseException {
         try {
-            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(128L * 1024L * 1024L));
+            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(MAX_DECOMPRESSED_NBT_BYTES));
         } catch (Exception ex) {
             throw new BlueprintParseException("读取压缩 NBT 蓝图失败: " + fileName, ex);
         }

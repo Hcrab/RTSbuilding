@@ -253,6 +253,11 @@ public final class RtsCraftingExecutor {
             }
         }
 
+        if (outputs.size() > 1 && !canFitAllOutputsSimulated(insertHandlers, outputs)) {
+            rollbackCraftIngredients(insertHandlers, player, extracted);
+            return CraftExecutionResult.failure(true);
+        }
+
         List<ItemStack> storedOutputs = new ArrayList<>(outputs.size());
         for (ItemStack stack : outputs) {
             if (stack.isEmpty()) {
@@ -264,8 +269,28 @@ public final class RtsCraftingExecutor {
                 storedOutputs.add(stack.copyWithCount(storedCount));
             }
             if (!remain.isEmpty()) {
-                rollbackStoredCraftOutputs(insertHandlers, storedOutputs);
-                rollbackCraftIngredients(insertHandlers, player, extracted);
+                boolean fullyRolledBack = rollbackStoredCraftOutputs(insertHandlers, storedOutputs);
+                if (fullyRolledBack) {
+                    rollbackCraftIngredients(insertHandlers, player, extracted);
+                } else {
+                    // 单向容器拒绝退回已插入的副产物：绝不能退款原料造成刷物品，把剩余产物归还玩家或掉落。
+                    moveToPlayerInventoryOrDrop(player, remain);
+                    for (int nextIdx = outputs.indexOf(stack) + 1; nextIdx < outputs.size(); nextIdx++) {
+                        ItemStack later = outputs.get(nextIdx);
+                        if (!later.isEmpty()) {
+                            ItemStack laterRemain = RtsTransferInserter.storeToLinkedOnlyPreferExisting(
+                                    insertHandlers, later);
+                            if (!laterRemain.isEmpty()) {
+                                moveToPlayerInventoryOrDrop(player, laterRemain);
+                            }
+                        }
+                    }
+                    ResourceLocation resultId = BuiltInRegistries.ITEM.getKey(result.getItem());
+                    return new CraftExecutionResult(true, false,
+                            resultId == null ? "" : resultId.toString(),
+                            Math.max(1, result.getCount()),
+                            RtsCraftingUtils.collectConsumedCounts(extracted));
+                }
                 return CraftExecutionResult.failure(true);
             }
         }
@@ -318,6 +343,37 @@ public final class RtsCraftingExecutor {
 
     // ---- rollback ----------------------------------------------------------------
 
+    private static boolean canFitAllOutputsSimulated(
+            List<IItemHandler> insertHandlers, List<ItemStack> outputs) {
+        if (insertHandlers == null || insertHandlers.isEmpty()) {
+            return false;
+        }
+        for (ItemStack output : outputs) {
+            if (output.isEmpty()) continue;
+            ItemStack remain = output.copy();
+            for (IItemHandler handler : insertHandlers) {
+                if (remain.isEmpty()) break;
+                for (int slot = 0; slot < handler.getSlots() && !remain.isEmpty(); slot++) {
+                    remain = handler.insertItem(slot, remain, true);
+                }
+            }
+            if (!remain.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void moveToPlayerInventoryOrDrop(ServerPlayer player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty()) {
+            return;
+        }
+        ItemStack leftover = RtsTransferInserter.moveToPlayerInventoryOnly(player, stack);
+        if (!leftover.isEmpty()) {
+            player.drop(leftover, false);
+        }
+    }
+
     private static void rollbackCraftIngredients(
             List<IItemHandler> handlers, ServerPlayer player, ExtractedIngredient[] extracted) {
         for (int i = extracted.length - 1; i >= 0; i--) {
@@ -326,28 +382,31 @@ public final class RtsCraftingExecutor {
                 continue;
             }
             if (ingredient.fromPlayer()) {
-                RtsTransferInserter.moveToPlayerInventoryOnly(player, ingredient.stack());
+                moveToPlayerInventoryOrDrop(player, ingredient.stack());
                 continue;
             }
             ItemStack remain = RtsTransferInserter.storeToLinkedOnlyPreferExisting(handlers, ingredient.stack());
             if (!remain.isEmpty()) {
-                RtsTransferInserter.moveToPlayerInventoryOnly(player, remain);
+                moveToPlayerInventoryOrDrop(player, remain);
             }
         }
     }
 
-    private static void rollbackStoredCraftOutputs(List<IItemHandler> handlers, List<ItemStack> storedOutputs) {
+    private static boolean rollbackStoredCraftOutputs(List<IItemHandler> handlers, List<ItemStack> storedOutputs) {
+        boolean allRecovered = true;
         for (int i = storedOutputs.size() - 1; i >= 0; i--) {
             ItemStack stored = storedOutputs.get(i);
             int remaining = stored.getCount();
             while (remaining > 0) {
                 ItemStack extracted = RtsTransferExtractor.extractOneMatchingPrototypeFromLinked(handlers, stored);
                 if (extracted.isEmpty()) {
+                    allRecovered = false;
                     break;
                 }
                 remaining -= extracted.getCount();
             }
         }
+        return allRecovered;
     }
 
     // ---- ingredient extraction helpers --------------------------------------------

@@ -127,8 +127,10 @@ public final class RtsFluidNetworkOperator {
             return fluidStack.getAmount();
         }
 
-        int intoBuffer = RtsFluidBufferService.insertIntoBuffer(session, player, fluidStack, execute);
-        remaining -= intoBuffer;
+        FluidStack overflow = fluidStack.copy();
+        overflow.setAmount(remaining);
+        int intoBuffer = RtsFluidBufferService.insertIntoBuffer(session, player, overflow, execute);
+        remaining -= Math.min(remaining, Math.max(0, intoBuffer));
 
         if (execute && remaining < fluidStack.getAmount()) session.transfer.pageDataVersion.incrementAndGet();
         return fluidStack.getAmount() - remaining;

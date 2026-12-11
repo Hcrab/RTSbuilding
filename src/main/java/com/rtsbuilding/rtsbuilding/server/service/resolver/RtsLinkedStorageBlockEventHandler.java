@@ -44,6 +44,25 @@ public final class RtsLinkedStorageBlockEventHandler {
      * 并刷新其存储页面。
      */
     public static void onLinkedStorageBlockBroken(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null || level.getServer() == null) {
+            return;
+        }
+        var sessions = ServiceRegistry.getInstance().session().allSessions();
+        if (sessions.isEmpty()) {
+            return;
+        }
+        LinkedStorageRef targetRef = new LinkedStorageRef(level.dimension(), pos.immutable());
+        boolean anyMatched = false;
+        for (RtsStorageSession session : sessions.values()) {
+            if (session != null && !session.linkedStorageInfo.isEmpty()
+                    && session.linkedStorageInfo.contains(targetRef)) {
+                anyMatched = true;
+                break;
+            }
+        }
+        if (!anyMatched) {
+            return;
+        }
         onLinkedStorageBlockBroken(level, pos, captureBrokenIdentity(level, pos));
     }
 
@@ -63,15 +82,24 @@ public final class RtsLinkedStorageBlockEventHandler {
         if (level == null || pos == null || level.getServer() == null) {
             return;
         }
+        var sessions = ServiceRegistry.getInstance().session().allSessions();
+        if (sessions.isEmpty()) {
+            return;
+        }
         UUID breakingBackpackUuid = identity == null ? null : identity.backpackUuid();
         ResourceKey<Level> dimension = level.dimension();
-        for (var entry : ServiceRegistry.getInstance().session().allSessions().entrySet()) {
+        LinkedStorageRef targetRef = new LinkedStorageRef(dimension, pos.immutable());
+        for (var entry : sessions.entrySet()) {
+            RtsStorageSession session = entry.getValue();
+            if (session == null || session.linkedStorageInfo.isEmpty()
+                    || !session.linkedStorageInfo.contains(targetRef)) {
+                continue;
+            }
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(entry.getKey());
             if (player == null) {
                 continue;
             }
-            RtsStorageSession session = entry.getValue();
-            if (markOrRemoveBrokenLinkedStorageRef(session, dimension, pos, breakingBackpackUuid)) {
+            if (markOrRemoveBrokenLinkedStorageRef(session, dimension, pos, targetRef, breakingBackpackUuid)) {
                 RtsEndpointLeaseCache.INSTANCE.invalidate(player.getUUID(), dimension, pos);
                 ServiceRegistry.getInstance().serviceOp().afterModification(player, session);
             }
@@ -85,7 +113,14 @@ public final class RtsLinkedStorageBlockEventHandler {
         if (level == null || pos == null || level.getServer() == null || !RtsBackpackCompat.isAvailable()) {
             return;
         }
+        var sessions = ServiceRegistry.getInstance().session().allSessions();
+        if (sessions.isEmpty()) {
+            return;
+        }
         BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return;
+        }
         UUID backpackUuid = RtsBackpackCompat.getBackpackUuid(blockEntity).orElse(null);
         if (backpackUuid == null) {
             return;
@@ -93,12 +128,15 @@ public final class RtsLinkedStorageBlockEventHandler {
         String backpackItemId = RtsBackpackCompat.getBackpackItemId(blockEntity).orElse("");
         LinkedStorageRef newRef = new LinkedStorageRef(level.dimension(), pos.immutable());
         String displayName = RtsLinkedStorageResolver.resolveDisplayName(level, pos);
-        for (var entry : ServiceRegistry.getInstance().session().allSessions().entrySet()) {
+        for (var entry : sessions.entrySet()) {
+            RtsStorageSession session = entry.getValue();
+            if (session == null || session.linkedStorageInfo.isEmpty()) {
+                continue;
+            }
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(entry.getKey());
             if (player == null) {
                 continue;
             }
-            RtsStorageSession session = entry.getValue();
             if (moveBackpackLinkedStorageRef(session, backpackUuid, backpackItemId, newRef, displayName)) {
                 RtsEndpointLeaseCache.INSTANCE.invalidatePlayer(player.getUUID());
                 ServiceRegistry.getInstance().serviceOp().afterModification(player, session);
@@ -112,11 +150,10 @@ public final class RtsLinkedStorageBlockEventHandler {
 
     private static boolean markOrRemoveBrokenLinkedStorageRef(
             RtsStorageSession session, ResourceKey<Level> dimension,
-            BlockPos pos, UUID breakingBackpackUuid) {
+            BlockPos pos, LinkedStorageRef ref, UUID breakingBackpackUuid) {
         if (session == null || dimension == null || pos == null || session.linkedStorageInfo.isEmpty()) {
             return false;
         }
-        LinkedStorageRef ref = new LinkedStorageRef(dimension, pos.immutable());
         if (!session.linkedStorageInfo.contains(ref)) {
             return false;
         }

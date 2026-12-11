@@ -3,7 +3,6 @@ package com.rtsbuilding.rtsbuilding.server.service.mining;
 import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.server.service.QuestService;
 import com.rtsbuilding.rtsbuilding.server.service.RtsPendingPlacementService;
-import com.rtsbuilding.rtsbuilding.server.service.RtsDeveloperMetrics;
 import com.rtsbuilding.rtsbuilding.server.service.RtsStorageTickService;
 import com.rtsbuilding.rtsbuilding.server.service.transfer.RtsTransferInserter;
 import com.rtsbuilding.rtsbuilding.server.storage.cache.RtsAggregateStorage;
@@ -358,7 +357,6 @@ public final class RtsDropAbsorber {
             QuestService.runQuestDetect(player, session, false);
         }
         if (fellBack && buffer.shouldNotifyFallback()) {
-            RtsDeveloperMetrics.recordBufferFallback(player);
             player.displayClientMessage(Component.translatable("message.rtsbuilding.drop_buffer.fallback"), true);
         }
         buffer.updateFullState(gameTime);

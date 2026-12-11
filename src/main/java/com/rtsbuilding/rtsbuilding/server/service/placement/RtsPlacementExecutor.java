@@ -99,7 +99,7 @@ public final class RtsPlacementExecutor {
         boolean useSelectedStorageItem = itemId != null && !itemId.isBlank();
 
         ServerLevel level = player.serverLevel();
-        Vec3 hitLocation = new Vec3(hitX, hitY, hitZ);
+        Vec3 hitLocation = sanitizeHitLocation(clickedPos, hitX, hitY, hitZ);
         BlockHitResult hit = new BlockHitResult(hitLocation, face, clickedPos, false);
         Vec3 interactionPos = InteractionHelper.resolveInteractionPosition(null, hit, hitLocation);
         TemporaryContextSwitcher.RayContext rayContext = TemporaryContextSwitcher.parseRayContext(
@@ -275,9 +275,13 @@ public final class RtsPlacementExecutor {
                 player, clickedPos, face, InteractionHand.MAIN_HAND, sourceSnapshot)) {
             return false;
         }
-        if (sourcePlacesBlock && !RtsClaimProtectionService.canPlaceBlock(
-                player, placementTargetPos(level, clickedPos, face))) {
-            return false;
+        if (sourcePlacesBlock) {
+            BlockPos placeTarget = placementTargetPos(level, clickedPos, face);
+            if (!level.hasChunkAt(placeTarget)
+                    || !RtsLinkedStorageResolver.canAccessWorldTarget(player, placeTarget)
+                    || !RtsClaimProtectionService.canPlaceBlock(player, placeTarget)) {
+                return false;
+            }
         }
         if (skipIfOccupied && sourceSnapshot.getItem() instanceof BlockItem) {
             if (!level.hasChunkAt(clickedPos) || !level.getBlockState(clickedPos).canBeReplaced()) {
@@ -422,9 +426,13 @@ public final class RtsPlacementExecutor {
                 player, clickedPos, face, InteractionHand.MAIN_HAND, protectionStack)) {
             return false;
         }
-        if (selectedPlacesBlock && !RtsClaimProtectionService.canPlaceBlock(
-                player, placementTargetPos(level, clickedPos, face))) {
-            return false;
+        if (selectedPlacesBlock) {
+            BlockPos placeTarget = placementTargetPos(level, clickedPos, face);
+            if (!level.hasChunkAt(placeTarget)
+                    || !RtsLinkedStorageResolver.canAccessWorldTarget(player, placeTarget)
+                    || !RtsClaimProtectionService.canPlaceBlock(player, placeTarget)) {
+                return false;
+            }
         }
         if (skipIfOccupied && selectedPlacesBlock) {
             if (!level.hasChunkAt(clickedPos) || !level.getBlockState(clickedPos).canBeReplaced()) {
@@ -544,6 +552,19 @@ public final class RtsPlacementExecutor {
             return outcome.remainder().copy();
         }
         return previousStack == null ? ItemStack.EMPTY : previousStack.copy();
+    }
+
+    private static Vec3 sanitizeHitLocation(BlockPos clickedPos, double hitX, double hitY, double hitZ) {
+        if (!Double.isFinite(hitX) || !Double.isFinite(hitY) || !Double.isFinite(hitZ)) {
+            return Vec3.atCenterOf(clickedPos);
+        }
+        Vec3 center = Vec3.atCenterOf(clickedPos);
+        if (Math.abs(hitX - center.x) > 4.0D
+                || Math.abs(hitY - center.y) > 4.0D
+                || Math.abs(hitZ - center.z) > 4.0D) {
+            return center;
+        }
+        return new Vec3(hitX, hitY, hitZ);
     }
 
     public static BlockPos placementTargetPos(ServerLevel level, BlockPos clickedPos, Direction face) {

@@ -66,6 +66,9 @@ public final class RtsInteractionServiceImpl implements InteractionService {
         if (session == null || !RtsCameraManager.isActive(player)) {
             return;
         }
+        if (!Double.isFinite(hitX) || !Double.isFinite(hitY) || !Double.isFinite(hitZ)) {
+            return;
+        }
         RtsLinkedStorageResolver.sanitizeSessionDimension(player, session);
         RayContext rayContext = TemporaryContextSwitcher.parseRayContext(
                 rayOriginX, rayOriginY, rayOriginZ,
@@ -86,7 +89,9 @@ public final class RtsInteractionServiceImpl implements InteractionService {
                 return;
             }
             effectiveBlockPos = targetEntity.blockPosition();
-            if (!level.hasChunkAt(effectiveBlockPos) || !level.mayInteract(player, effectiveBlockPos)) {
+            if (!level.hasChunkAt(effectiveBlockPos)
+                    || !RtsCameraManager.isWithinActionRange(player, effectiveBlockPos)
+                    || !level.mayInteract(player, effectiveBlockPos)) {
                 return;
             }
         } else {

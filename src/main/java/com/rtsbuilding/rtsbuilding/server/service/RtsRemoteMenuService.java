@@ -20,7 +20,9 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -32,6 +34,7 @@ import java.lang.reflect.Field;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 /**
  * 远程菜单管理服务——处理 RTS 模式下远程打开容器菜单的校验绕过和状态追踪。
@@ -77,6 +80,12 @@ public final class RtsRemoteMenuService {
     }
 
     public static void relaxOpenedMenuValidation(AbstractContainerMenu menu) {
+        relaxOpenedMenuValidation(menu, player ->
+                player != null && player.isAlive() && !player.isRemoved() && RtsCameraManager.isActive(player));
+    }
+
+    public static void relaxOpenedMenuValidation(
+            AbstractContainerMenu menu, Predicate<ServerPlayer> validityCheck) {
         if (menu == null || RtsRemoteMenuCompat.isRemoteMenuPersistenceDisabledForProbe()) {
             return;
         }
@@ -92,7 +101,7 @@ public final class RtsRemoteMenuService {
                         Object current = field.get(menu);
                         if (current instanceof ContainerLevelAccess access
                                 && !(access instanceof RelaxedContainerLevelAccess)) {
-                            field.set(menu, new RelaxedContainerLevelAccess(access));
+                            field.set(menu, new RelaxedContainerLevelAccess(access, validityCheck));
                         } else if (current == null) {
                             field.set(menu, ContainerLevelAccess.NULL);
                         }
@@ -102,7 +111,7 @@ public final class RtsRemoteMenuService {
                     if (fieldType == Container.class && !preserveContainerIdentity) {
                         Object current = field.get(menu);
                         if (current instanceof Container delegate && !(delegate instanceof AlwaysValidContainer)) {
-                            field.set(menu, new AlwaysValidContainer(delegate));
+                            field.set(menu, new AlwaysValidContainer(delegate, validityCheck));
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
@@ -121,12 +130,49 @@ public final class RtsRemoteMenuService {
         if (player != null && player.containerMenu != remoteMenu) {
             player.containerMenu = remoteMenu;
         }
+        BlockPos immutablePos = pos == null ? null : pos.immutable();
         if (session != null) {
             session.transfer.remoteMenuContainerId = remoteMenu.containerId;
-            session.transfer.remoteMenuPos = pos == null ? null : pos.immutable();
+            session.transfer.remoteMenuPos = immutablePos;
         }
-        relaxOpenedMenuValidation(remoteMenu);
-        RtsRemoteMenuCompat.markServerRemoteMenuSession(player, remoteMenu);
+        Predicate<ServerPlayer> validityCheck = createTargetValidityPredicate(player, immutablePos);
+        relaxOpenedMenuValidation(remoteMenu, validityCheck);
+        RtsRemoteMenuCompat.markServerRemoteMenuSession(player, remoteMenu, validityCheck);
+    }
+
+    private static Predicate<ServerPlayer> createTargetValidityPredicate(ServerPlayer opener, BlockPos targetPos) {
+        if (opener == null) {
+            return ignored -> false;
+        }
+        ResourceKey<Level> expectedDim = opener.serverLevel().dimension();
+        if (targetPos == null) {
+            return p -> p != null && p.isAlive() && !p.isRemoved()
+                    && RtsCameraManager.isActive(p)
+                    && p.serverLevel().dimension().equals(expectedDim);
+        }
+        ServerLevel openLevel = opener.serverLevel();
+        Block expectedBlock = openLevel.hasChunkAt(targetPos)
+                ? openLevel.getBlockState(targetPos).getBlock() : null;
+        BlockEntity expectedBe = openLevel.hasChunkAt(targetPos)
+                ? openLevel.getBlockEntity(targetPos) : null;
+        return p -> {
+            if (p == null || !p.isAlive() || p.isRemoved() || !RtsCameraManager.isActive(p)) {
+                return false;
+            }
+            ServerLevel level = p.serverLevel();
+            if (!level.dimension().equals(expectedDim)
+                    || !level.hasChunkAt(targetPos)
+                    || !RtsCameraManager.isWithinActionRange(p, targetPos)) {
+                return false;
+            }
+            if (expectedBlock != null && !level.getBlockState(targetPos).is(expectedBlock)) {
+                return false;
+            }
+            if (expectedBe != null && (expectedBe.isRemoved() || level.getBlockEntity(targetPos) != expectedBe)) {
+                return false;
+            }
+            return true;
+        };
     }
 
     public static void clearValidation(ServerPlayer player, RtsStorageSession session) {
@@ -224,9 +270,11 @@ public final class RtsRemoteMenuService {
 
     private static final class AlwaysValidContainer implements Container {
         private final Container delegate;
+        private final Predicate<ServerPlayer> validityCheck;
 
-        private AlwaysValidContainer(Container delegate) {
+        private AlwaysValidContainer(Container delegate, Predicate<ServerPlayer> validityCheck) {
             this.delegate = delegate;
+            this.validityCheck = validityCheck;
         }
 
         @Override
@@ -271,7 +319,10 @@ public final class RtsRemoteMenuService {
 
         @Override
         public boolean stillValid(net.minecraft.world.entity.player.Player player) {
-            return true;
+            if (player instanceof ServerPlayer serverPlayer && validityCheck != null) {
+                return validityCheck.test(serverPlayer) || this.delegate.stillValid(player);
+            }
+            return player != null && player.isAlive() && !player.isRemoved();
         }
 
         @Override
@@ -297,18 +348,28 @@ public final class RtsRemoteMenuService {
 
     private static final class RelaxedContainerLevelAccess implements ContainerLevelAccess {
         private final ContainerLevelAccess delegate;
+        private final Predicate<ServerPlayer> validityCheck;
 
-        private RelaxedContainerLevelAccess(ContainerLevelAccess delegate) {
+        private RelaxedContainerLevelAccess(
+                ContainerLevelAccess delegate, Predicate<ServerPlayer> validityCheck) {
             this.delegate = delegate == null ? ContainerLevelAccess.NULL : delegate;
+            this.validityCheck = validityCheck;
         }
 
         @Override
         public <T> Optional<T> evaluate(BiFunction<Level, BlockPos, T> evaluator) {
             Optional<T> result = this.delegate.evaluate(evaluator);
-            if (result.isPresent() && result.get() instanceof Boolean) {
-                @SuppressWarnings("unchecked")
-                T forcedTrue = (T) Boolean.TRUE;
-                return Optional.of(forcedTrue);
+            if (result.isPresent() && result.get() instanceof Boolean boolValue && !boolValue) {
+                boolean allowed = this.delegate.evaluate((level, pos) -> {
+                    if (!(level instanceof ServerLevel serverLevel)) return true;
+                    if (!serverLevel.hasChunkAt(pos)) return false;
+                    return !serverLevel.getBlockState(pos).isAir();
+                }).orElse(Boolean.FALSE);
+                if (allowed) {
+                    @SuppressWarnings("unchecked")
+                    T forcedTrue = (T) Boolean.TRUE;
+                    return Optional.of(forcedTrue);
+                }
             }
             return result;
         }

@@ -38,6 +38,11 @@ public class RtsCameraEntity extends Entity {
     }
 
     @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+
+    @Override
     public boolean isPickable() {
         return false;
     }

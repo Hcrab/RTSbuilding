@@ -56,10 +56,10 @@ neoForge {
 
 dependencies {
     // 两个测试 source set 故意不继承主测试依赖，确保 classpath 没有 Minecraft。
-    uiCoreTestImplementation "org.junit.jupiter:junit-jupiter:5.11.0"
-    uiCoreTestRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.0"
-    uiKitTestImplementation "org.junit.jupiter:junit-jupiter:5.11.0"
-    uiKitTestRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.0"
+    uiCoreTestImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    uiCoreTestRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
+    uiKitTestImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+    uiKitTestRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
 }
 
 ['compileUiCoreJava', 'compileUiKitJava', 'compileUiCoreTestJava',
@@ -316,10 +316,10 @@ tasks.register('verifyUiBaselineResources') {
     def requiredTextures = [
             file('src/main/resources/assets/rtsbuilding/textures/gui/general/close_button.png'),
             file('src/main/resources/assets/rtsbuilding/textures/gui/general/default_button.png'),
-            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild/single_block.png'),
-            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild/line_block.png'),
-            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild/circle_block.png'),
-            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild/ball_block.png'),
+            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild_pr133/single_inactive.png'),
+            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild_pr133/line_inactive.png'),
+            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild_pr133/round_inactive.png'),
+            file('src/main/resources/assets/rtsbuilding/textures/gui/quickbuild_pr133/ball_inactive.png'),
             file('src/main/resources/assets/rtsbuilding/textures/gui/ui/terminal.png')
     ]
     def requiredPanels = [
