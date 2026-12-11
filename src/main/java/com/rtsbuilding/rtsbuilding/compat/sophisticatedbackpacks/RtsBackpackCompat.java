@@ -66,22 +66,9 @@ public final class RtsBackpackCompat {
         if (!isAvailable() || uuid == null) {
             return Optional.empty();
         }
-        Optional<IItemHandler> carriedHandler = findBackpackHandlerByUuid(fallbackPlayer, uuid);
-        if (carriedHandler.isPresent()) {
-            return carriedHandler;
-        }
-        if (itemId == null || itemId.isBlank()) {
-            return Optional.empty();
-        }
-        ResourceLocation itemKey = ResourceLocation.tryParse(itemId);
-        if (itemKey == null || !BuiltInRegistries.ITEM.containsKey(itemKey)) {
-            return findBackpackHandlerByUuid(fallbackPlayer, uuid);
-        }
-        Item item = BuiltInRegistries.ITEM.get(itemKey);
-        if (item == null) {
-            return findBackpackHandlerByUuid(fallbackPlayer, uuid);
-        }
-        return REFLECTION.openBackpack(uuid, new ItemStack(item));
+        // 仅解析玩家真实随身携带（含物品栏/副手/饰品背槽）的真实背包 ItemStack，
+        // 绝不伪造无升级空白 new ItemStack(item) 包装器，防止堆叠上限被重置为 1x (64) 导致吞物品（Issue #130）。
+        return findBackpackHandlerByUuid(fallbackPlayer, uuid);
     }
 
     public static Optional<IItemHandler> findBackpackHandlerByUuid(ServerPlayer player, UUID uuid) {

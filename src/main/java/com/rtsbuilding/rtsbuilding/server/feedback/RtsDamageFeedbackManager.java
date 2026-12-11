@@ -48,6 +48,10 @@ public final class RtsDamageFeedbackManager {
         }
     }
 
+    public static void clearAll() {
+        LAST_HEALTH.clear();
+    }
+
     /**
      * 每 tick 检查一次玩家的血量变化。若掉血量超过阈值且玩家处于
      * RTS 相机模式下，则构造伤害反馈数据包发送给客户端。

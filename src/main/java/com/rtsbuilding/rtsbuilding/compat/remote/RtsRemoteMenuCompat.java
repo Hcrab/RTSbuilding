@@ -6,8 +6,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
 public final class RtsRemoteMenuCompat {
     private static final RemoteMenuTracker TRACKER = new RemoteMenuTracker(RtsRemoteMenuCompat::isSupportedRemoteMenu);
+    private static final Map<String, Optional<Class<?>>> CLASS_CACHE = new ConcurrentHashMap<>();
     private static final String DISABLE_PERSISTENCE_PROPERTY =
             "rtsbuilding.guiCompatDisableRemoteMenuPersistence";
     private static final String DISABLE_PERSISTENCE_ENV =
@@ -81,6 +87,13 @@ public final class RtsRemoteMenuCompat {
         TRACKER.markServerSession(player, menu);
     }
 
+    public static void markServerRemoteMenuSession(
+            ServerPlayer player,
+            AbstractContainerMenu menu,
+            Predicate<ServerPlayer> validityCheck) {
+        TRACKER.markServerSession(player, menu, validityCheck);
+    }
+
     public static void clearServerRemoteMenu(ServerPlayer player) {
         TRACKER.clearServer(player);
     }
@@ -130,11 +143,15 @@ public final class RtsRemoteMenuCompat {
     }
 
     private static boolean isInstanceOf(Object instance, String className) {
-        try {
-            ClassLoader loader = instance.getClass().getClassLoader();
-            return Class.forName(className, false, loader).isInstance(instance);
-        } catch (ClassNotFoundException | LinkageError ignored) {
-            return false;
-        }
+        if (instance == null) return false;
+        Optional<Class<?>> resolved = CLASS_CACHE.computeIfAbsent(className, key -> {
+            try {
+                ClassLoader loader = RtsRemoteMenuCompat.class.getClassLoader();
+                return Optional.of(Class.forName(key, false, loader));
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                return Optional.empty();
+            }
+        });
+        return resolved.isPresent() && resolved.get().isInstance(instance);
     }
 }

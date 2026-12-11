@@ -387,7 +387,7 @@ public final class RtsWorkflowEngine implements IWorkflowEngine {
     @Override
     public Optional<RtsWorkflowToken> lastActive(ServerPlayer player) {
         if (player == null) return Optional.empty();
-        playerRefs.putIfAbsent(player.getUUID(), player);
+        playerRefs.put(player.getUUID(), player);
         ResourceKey<Level> dimension = player.level().dimension();
         RtsWorkflowSlotManager slots = getSlots(player.getUUID(), dimension);
         if (slots == null) return Optional.empty();
@@ -686,6 +686,17 @@ public final class RtsWorkflowEngine implements IWorkflowEngine {
         WorkflowPersistenceService.getInstance().saveAll(server, playerSlots);
     }
 
+    public void savePlayer(MinecraftServer server, UUID playerId) {
+        if (server == null || playerId == null) return;
+        WorkflowPersistenceService.getInstance().savePlayer(server, playerId, playerSlots.get(playerId));
+    }
+
+    public void updatePlayerReference(ServerPlayer player) {
+        if (player != null) {
+            playerRefs.put(player.getUUID(), player);
+        }
+    }
+
     /**
      * 从世界存档加载玩家工作流并合并到内存。
      */
@@ -798,7 +809,8 @@ public final class RtsWorkflowEngine implements IWorkflowEngine {
     private ServerPlayer findPlayerByUUID(UUID playerId) {
         // 先检查缓存的引用
         ServerPlayer cached = playerRefs.get(playerId);
-        if (cached != null && cached.level() != null && !cached.level().isClientSide()) {
+        if (cached != null && !cached.isRemoved()
+                && cached.level() != null && !cached.level().isClientSide()) {
             return cached;
         }
         // 回退：扫描服务器的玩家列表

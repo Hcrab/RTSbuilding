@@ -14,9 +14,6 @@ public final class PlayerComponents {
     /** 已安装插件列表——CompoundTag 桥接，兼容 {@code RtsPluginPersistence} 格式 */
     public static final DataComponent<CompoundTag> PLUGINS = bridge("plugins");
 
-    /** 挖掘装备栏绑定——CompoundTag 桥接，兼容 {@code MiningLoadoutState} 格式 */
-    public static final DataComponent<CompoundTag> MINING_LOADOUT = bridge("mining_loadout");
-
     /** 玩家进度数据——CompoundTag 桥接，兼容 {@code RtsProgressionPersistence} 格式 */
     public static final DataComponent<CompoundTag> PROGRESSION = bridge("progression");
 

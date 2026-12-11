@@ -86,9 +86,19 @@ public final class DataCluster {
     public synchronized boolean flush() {
         if (!loaded) return true;
 
+        boolean hasDirty = false;
+        for (Cell<?> cell : cells.values()) {
+            if (cell.isDirty()) {
+                hasDirty = true;
+                break;
+            }
+        }
+        if (!hasDirty) {
+            return true;
+        }
+
         CompoundTag root = rawRoot == null ? new CompoundTag() : rawRoot.copy();
         Map<String, Long> revisionsToConfirm = new HashMap<>();
-        boolean hasDirty = false;
 
         for (Cell<?> cell : cells.values()) {
             if (!cell.isDirty()) continue;
@@ -96,12 +106,8 @@ public final class DataCluster {
             encodeCell(slot, cell);
             root.put(cell.key(), slot);
             revisionsToConfirm.put(cell.key(), cell.revision);
-            hasDirty = true;
         }
 
-        if (!hasDirty) {
-            return true;
-        }
         if (!store.write(root)) {
             return false;
         }
@@ -124,14 +130,16 @@ public final class DataCluster {
         if (!loaded) return true;
 
         CompoundTag root = rawRoot == null ? new CompoundTag() : rawRoot.copy();
-        boolean hasLoadedCells = false;
+        boolean hasDirtyOrMutated = false;
         for (Cell<?> cell : cells.values()) {
             CompoundTag slot = new CompoundTag();
             encodeCell(slot, cell);
-            root.put(cell.key(), slot);
-            hasLoadedCells = true;
+            if (cell.isDirty() || rawRoot == null || !slot.equals(rawRoot.get(cell.key()))) {
+                root.put(cell.key(), slot);
+                hasDirtyOrMutated = true;
+            }
         }
-        if (hasLoadedCells && !store.write(root)) return false;
+        if (hasDirtyOrMutated && !store.write(root)) return false;
 
         cells.clear();
         rawRoot = null;

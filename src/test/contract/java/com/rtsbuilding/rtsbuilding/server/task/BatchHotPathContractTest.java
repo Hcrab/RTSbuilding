@@ -68,7 +68,7 @@ class BatchHotPathContractTest {
     void rangeDestructionUsesWriteBehindCheckpointsInsteadOfWaitingForEverySlice() throws IOException {
         String runtime = readMain("server/task/RtsDurableTaskExecutionRuntime.java");
         int start = runtime.indexOf("private DurableTaskScheduler.SliceResult executeDurableDestruction");
-        int end = runtime.indexOf("private DurableTaskScheduler.SliceResult durableNoProgress", start);
+        int end = runtime.indexOf("private void projectDurableTerminal", start);
         String destruction = runtime.substring(start, end);
 
         assertTrue(destruction.contains("DestructionProgressOverlay"));

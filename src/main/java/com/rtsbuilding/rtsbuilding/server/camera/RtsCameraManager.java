@@ -111,8 +111,7 @@ public final class RtsCameraManager {
      * <p>将锚点对齐到玩家脚下方块中心，并根据半径限制创建相机实体。</p>
      */
     private static void startNormal(ServerPlayer player, boolean startAtPlayerHead) {
-        cleanupOrphanCameras(player.getServer());
-        RtsCameraEntityHelper.discardOwnedCameras(player);
+        discardTrackedSessionCamera(player);
         ServerLevel level = player.serverLevel();
         Vec3 playerPos = player.position();
         // 将锚点对齐到方块中心，使相机边界与放置边界匹配
@@ -178,8 +177,7 @@ public final class RtsCameraManager {
      * <p>将锚点对齐到玩家所在区块中心（8, Y, 8），进入家选择会话。</p>
      */
     private static void startHomeSelection(ServerPlayer player, boolean startAtPlayerHead) {
-        cleanupOrphanCameras(player.getServer());
-        RtsCameraEntityHelper.discardOwnedCameras(player);
+        discardTrackedSessionCamera(player);
         ServerLevel level = player.serverLevel();
         BlockPos playerPos = player.blockPosition();
         // 计算玩家所在区块的中心坐标
@@ -231,7 +229,6 @@ public final class RtsCameraManager {
                 RtsProgressionManager.endHomeSelection(player);
             }
         }
-        RtsCameraEntityHelper.discardOwnedCameras(player);
 
         RtsClientboundPackets.sendToPlayer(player, new S2CRtsCameraStatePayload(false, -1, 0.0D, 0.0D, 0.0D,
                 RtsProgressionManager.DEFAULT_MAX_ACTION_RADIUS_BLOCKS, 18.0D, 0.0F, 70.0F, false, false));
@@ -261,6 +258,20 @@ public final class RtsCameraManager {
     public static void stopIfActive(ServerPlayer player) {
         if (SESSIONS.containsKey(player.getUUID())) {
             stop(player);
+        }
+    }
+
+    public static void clearAllSessions() {
+        SESSIONS.clear();
+    }
+
+    private static void discardTrackedSessionCamera(ServerPlayer player) {
+        Session existing = SESSIONS.remove(player.getUUID());
+        if (existing != null) {
+            Entity entity = RtsCameraEntityHelper.findCameraEntity(player.getServer(), existing.cameraUuid());
+            if (entity != null) {
+                entity.discard();
+            }
         }
     }
 
@@ -320,10 +331,22 @@ public final class RtsCameraManager {
      */
     public static void move(ServerPlayer player, float forward, float strafe, float vertical, float panX, float panY, float rotateX,
             float rotateY, float scroll, int rotateSteps, boolean fast) {
+        if (!Float.isFinite(forward) || !Float.isFinite(strafe) || !Float.isFinite(vertical)
+                || !Float.isFinite(panX) || !Float.isFinite(panY)
+                || !Float.isFinite(rotateX) || !Float.isFinite(rotateY)
+                || !Float.isFinite(scroll)) {
+            return;
+        }
         Session session = SESSIONS.get(player.getUUID());
         if (session == null) {
             return;
         }
+        float clampedForward = Mth.clamp(forward, -1.5F, 1.5F);
+        float clampedStrafe = Mth.clamp(strafe, -1.5F, 1.5F);
+        float clampedPanX = Mth.clamp(panX, -200.0F, 200.0F);
+        float clampedPanY = Mth.clamp(panY, -200.0F, 200.0F);
+        float clampedScroll = Mth.clamp(scroll, -16.0F, 16.0F);
+        int clampedRotateSteps = Mth.clamp(rotateSteps, -4, 4);
 
         // 更新锚点以跟随玩家实体的当前位置
         Vec3 playerPos = player.position();
@@ -335,9 +358,10 @@ public final class RtsCameraManager {
         float safeRotateY = Mth.clamp(rotateY, -ROT_INPUT_CLAMP, ROT_INPUT_CLAMP);
 
         float yaw = session.yawDeg() + (safeRotateX * ROTATE_GAIN_X);
-        if (rotateSteps != 0) {
-            yaw = snapQuarter(yaw + (90.0F * rotateSteps));
+        if (clampedRotateSteps != 0) {
+            yaw = snapQuarter(yaw + (90.0F * clampedRotateSteps));
         }
+        yaw = Mth.wrapDegrees(yaw);
 
         float pitch = Mth.clamp(session.pitchDeg() + (safeRotateY * ROTATE_GAIN_Y), MIN_PITCH, MAX_PITCH);
 
@@ -352,12 +376,12 @@ public final class RtsCameraManager {
         double targetZ = camera.getZ();
 
         float safeVertical = Mth.clamp(vertical, -1.0F, 1.0F);
-        double dx = (-sin * forward + cos * strafe) * speed;
-        double dz = (cos * forward + sin * strafe) * speed;
+        double dx = (-sin * clampedForward + cos * clampedStrafe) * speed;
+        double dz = (cos * clampedForward + sin * clampedStrafe) * speed;
 
         double dragScale = 0.020D * Math.max(8.0D, session.heightOffset());
-        double moveRight = panX * dragScale;
-        double moveForward = -panY * dragScale;
+        double moveRight = clampedPanX * dragScale;
+        double moveForward = -clampedPanY * dragScale;
 
         double rightX = Math.cos(yawRad);
         double rightZ = Math.sin(yawRad);
@@ -372,13 +396,13 @@ public final class RtsCameraManager {
         targetZ += dz;
 
         // 沿当前视线方向推拉变焦（非机械式 Y 轴缩放）
-        if (scroll != 0.0F) {
+        if (clampedScroll != 0.0F) {
             double pitchRad = Math.toRadians(pitch);
             double lookX = -Math.sin(yawRad) * Math.cos(pitchRad);
             double lookY = -Math.sin(pitchRad);
             double lookZ = Math.cos(yawRad) * Math.cos(pitchRad);
 
-            double dolly = scroll * DOLLY_PER_SCROLL;
+            double dolly = clampedScroll * DOLLY_PER_SCROLL;
             targetX += lookX * dolly;
             targetY += lookY * dolly;
             targetZ += lookZ * dolly;

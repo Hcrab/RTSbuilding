@@ -2,8 +2,11 @@ package com.rtsbuilding.rtsbuilding.compat.create;
 
 import com.rtsbuilding.rtsbuilding.network.create.C2SRtsCreateValueSettingsPayload;
 import com.rtsbuilding.rtsbuilding.server.camera.RtsCameraManager;
+import com.rtsbuilding.rtsbuilding.server.protection.RtsClaimProtectionService;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,7 +29,12 @@ public final class RtsCreateValueSettingsServerCompat {
             return;
         }
         ServerLevel level = player.serverLevel();
-        boolean targetChunkLoaded = level.hasChunkAt(payload.pos());
+        boolean targetChunkLoaded = payload.pos() != null
+                && payload.face() != null
+                && level.hasChunkAt(payload.pos())
+                && RtsCameraManager.isWithinActionRange(player, payload.pos())
+                && RtsClaimProtectionService.canInteractBlock(
+                        player, payload.pos(), payload.face(), InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         if (!targetChunkLoaded) {
             return;
         }

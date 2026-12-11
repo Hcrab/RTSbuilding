@@ -102,7 +102,14 @@ public final class RtsCullingClientState {
     }
 
     public static boolean shouldCull(BlockPos pos) {
-        return activeManager != null && activeManager.shouldCullWorldBlock(pos);
+        RtsCullingManager manager = activeManager;
+        return manager != null && pos != null
+                && manager.shouldCullWorldBlock(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    public static boolean shouldCull(int x, int y, int z) {
+        RtsCullingManager manager = activeManager;
+        return manager != null && manager.shouldCullWorldBlock(x, y, z);
     }
 
     public static double distanceAfterCulledBlock(Vec3 origin, Vec3 direction, BlockPos pos, double maxDistance) {

@@ -78,7 +78,7 @@ public final class RtsAe2Compat {
     }
 
     public static long getReportedCount(IItemHandler handler, int slot, ItemStack fallbackStack) {
-        if (handler instanceof ReportedCountItemHandler reported) {
+        if (handler instanceof com.rtsbuilding.rtsbuilding.compat.ReportedCountItemHandler reported) {
             return Math.max(0L, reported.getReportedCount(slot));
         }
         return fallbackStack == null || fallbackStack.isEmpty() ? 0L : Math.max(0L, fallbackStack.getCount());
@@ -176,7 +176,8 @@ public final class RtsAe2Compat {
             if (stack == null || stack.isEmpty()) {
                 return ItemStack.EMPTY;
             }
-            if (slot < 0 || slot >= getSlots()) {
+            int currentSlots = getSlots();
+            if (slot < 0 || (currentSlots == 0 ? slot > 0 : slot >= currentSlots)) {
                 return stack.copy();
             }
             return insertItemAnywhere(stack, simulate);

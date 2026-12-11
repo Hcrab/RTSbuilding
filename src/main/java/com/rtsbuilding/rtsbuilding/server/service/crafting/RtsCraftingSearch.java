@@ -53,9 +53,10 @@ public final class RtsCraftingSearch {
         session.browser.craftPinyinSearchEnabled = pinyinSearchEnabled;
         session.browser.craftLocalizedSearchMatches.clear();
         session.browser.craftLocalizedSearchMatches.addAll(sanitizeLocalizedSearchMatches(localizedSearchMatches));
-        int batchOffset = Math.max(0, offset);
-        int batchLimit = Math.max(1, limit);
-        session.browser.craftRequestedCount = Math.max(RtsBrowserState.CRAFTABLE_BATCH_SIZE, batchOffset + batchLimit);
+        int batchOffset = Math.max(0, Math.min(10_000, offset));
+        int batchLimit = Math.max(1, Math.min(256, limit));
+        session.browser.craftRequestedCount = Math.min(10_256,
+                Math.max(RtsBrowserState.CRAFTABLE_BATCH_SIZE, batchOffset + batchLimit));
         RtsEffectAccumulator.INSTANCE.markPersistence(player.getUUID(), player.level().dimension());
 
         if (session.browser.craftSearch.isBlank()) {

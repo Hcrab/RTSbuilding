@@ -26,7 +26,8 @@ public final class ToolReturnPipe implements PipelinePipe<PipelineContext> {
 
     @Override
     public PipelineResult execute(PipelineContext ctx) {
-        if (!ctx.hasData(KEY_TOOL_LEASE)) {
+        if (!ctx.hasData(KEY_TOOL_LEASE)
+                || Boolean.TRUE.equals(ctx.getData(ToolBorrowPipe.KEY_TOOL_LEASE_RETURNED))) {
             return PipelineResult.success();
         }
 
@@ -39,6 +40,7 @@ public final class ToolReturnPipe implements PipelinePipe<PipelineContext> {
         if (toolLease != null && !toolLease.isEmpty()) {
             RtsToolLeaseManager.returnMiningTool(ctx.player(), session, toolLease);
         }
+        ctx.setData(ToolBorrowPipe.KEY_TOOL_LEASE_RETURNED, true);
 
         return PipelineResult.success();
     }

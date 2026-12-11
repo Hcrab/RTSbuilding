@@ -32,6 +32,9 @@ import java.util.Map;
  * 支持识别缺失方块的 ID 并标记。
  */
 final class SpongeSchemReader {
+    private static final long MAX_SCHEM_VOLUME = 16_777_216L;
+    private static final int MAX_PARSED_BLOCKS = 1_000_000;
+    private static final long MAX_DECOMPRESSED_NBT_BYTES = 32L * 1024L * 1024L;
 
     private SpongeSchemReader() {
     }
@@ -53,6 +56,11 @@ final class SpongeSchemReader {
         if (width <= 0 || height <= 0 || length <= 0) {
             throw new BlueprintParseException("Schematic 尺寸无效: " + fileName);
         }
+        long xy = (long) width * height;
+        if (xy > MAX_SCHEM_VOLUME || xy * length > MAX_SCHEM_VOLUME) {
+            throw new BlueprintParseException("Schematic 体积超过上限: " + fileName);
+        }
+        int expected = (int) (xy * length);
 
         CompoundTag blocksRoot = schematic.getCompound("Blocks");
         CompoundTag paletteTag = blocksRoot.getCompound("Palette");
@@ -61,9 +69,8 @@ final class SpongeSchemReader {
         Map<Integer, PaletteEntry> palette = readPalette(paletteTag, blockLookup);
 
         // 解码变长整型数组并生成方块列表
-        List<Integer> stateIds = decodeVarInts(packed, width * height * length);
+        List<Integer> stateIds = decodeVarInts(packed, expected);
         List<RtsBlueprintBlock> out = new ArrayList<>();
-        int expected = width * height * length;
         for (int index = 0; index < expected && index < stateIds.size(); index++) {
             PaletteEntry paletteEntry = palette.get(stateIds.get(index));
             if (paletteEntry == null) {
@@ -75,11 +82,17 @@ final class SpongeSchemReader {
             int z = (index / width) % length;
             int y = index / (width * length);
             if (!paletteEntry.missingBlockId().isBlank()) {
+                if (out.size() >= MAX_PARSED_BLOCKS) {
+                    throw new BlueprintParseException("Schematic 有效方块数超过上限: " + fileName);
+                }
                 out.add(RtsBlueprintBlock.missing(new BlockPos(x, y, z), paletteEntry.missingBlockId(), new CompoundTag()));
                 continue;
             }
             if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
                 continue;
+            }
+            if (out.size() >= MAX_PARSED_BLOCKS) {
+                throw new BlueprintParseException("Schematic 有效方块数超过上限: " + fileName);
             }
             out.add(new RtsBlueprintBlock(new BlockPos(x, y, z), state, new CompoundTag()));
         }
@@ -90,7 +103,7 @@ final class SpongeSchemReader {
     /** 读取并解压 Schematic 文件 */
     private static CompoundTag readCompressed(byte[] data, String fileName) throws BlueprintParseException {
         try {
-            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(128L * 1024L * 1024L));
+            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(MAX_DECOMPRESSED_NBT_BYTES));
         } catch (Exception ex) {
             throw new BlueprintParseException("读取压缩 Schematic 失败: " + fileName, ex);
         }

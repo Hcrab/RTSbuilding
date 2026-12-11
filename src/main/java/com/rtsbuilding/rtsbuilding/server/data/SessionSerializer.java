@@ -54,7 +54,6 @@ public final class SessionSerializer {
         loadLinkedStorage(player, session, root);
         loadUiMemory(player, session, root);
         loadPlacement(player, session, root);
-        loadDestroy(player, session, root);
         loadDropBuffer(player, session, root);
         loadFunnel(player, session, root);
     }
@@ -558,18 +557,6 @@ public final class SessionSerializer {
                                 BlockPos.of(jobTag.getLong("target")).immutable(), claims));
             }
         }
-    }
-
-    // ======================================================================
-    //  破坏任务
-    // ======================================================================
-
-    public static CompoundTag serializeDestroy(ServerPlayer player, RtsStorageSession session) {
-        return new CompoundTag();
-    }
-
-    public static void loadDestroy(ServerPlayer player, RtsStorageSession session, CompoundTag root) {
-        // 拆除任务只由 TaskStore 持有；旧 Session 队列不再恢复。
     }
 
     // ======================================================================

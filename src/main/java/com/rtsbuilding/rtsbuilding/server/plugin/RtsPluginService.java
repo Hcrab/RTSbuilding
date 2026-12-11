@@ -246,6 +246,11 @@ public final class RtsPluginService {
             if (existing.id().equals(definition.id())) {
                 return InstallResult.fail("message.rtsbuilding.plugin.already_installed");
             }
+            if (definition.family().mutuallyExclusive()
+                    && existing.family() == definition.family()
+                    && !entry.isOwnedBy(player)) {
+                return InstallResult.fail("message.rtsbuilding.plugin.not_yours");
+            }
         }
         return InstallResult.success(definition);
     }

@@ -3,7 +3,6 @@ package com.rtsbuilding.rtsbuilding.server.task;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationReason;
 import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.destruction.RtsDestructionBatch;
 import com.rtsbuilding.rtsbuilding.server.service.mining.RtsMiningStateMachine;
@@ -377,14 +376,6 @@ public final class RtsTaskEngine {
             }
             coordinator.replace(cancelled);
             coordinator.requestTombstone(cancelled.id(), cancelled.updatedGameTime());
-            try {
-                RtsServerTraceRegistry.externalTaskTerminal(
-                        cancelled,
-                        resolvedReason == RtsOperationReason.REPLACED ? "REPLACED" : "CANCELLED",
-                        resolvedReason.diagnosticId());
-            } catch (RuntimeException diagnosticFailure) {
-                RtsbuildingMod.LOGGER.debug("RTS external task terminal diagnostic failed", diagnosticFailure);
-            }
             durableCancelled = true;
         }
         var session = ServiceRegistry.getInstance().session().getIfPresent(player);
@@ -824,8 +815,6 @@ public final class RtsTaskEngine {
                         == com.rtsbuilding.rtsbuilding.server.task.persistence.TaskLifecycleState.CANCELLED
                 && alreadyReplaced.reason() == RtsOperationReason.REPLACED
                 && occupiesFamilySlot.test(alreadyReplaced)) {
-            RtsServerTraceRegistry.durableAdmissionEvent(
-                    player, taskType, limit, queued.size(), "REUSED_WORKFLOW_REPLACEMENT");
             return true;
         }
         var replaceable = queued.stream()
@@ -840,13 +829,9 @@ public final class RtsTaskEngine {
                         .thenComparing(com.rtsbuilding.rtsbuilding.server.task.persistence.TaskSnapshot::id))
                 .orElse(null);
         if (replaceable == null) {
-            RtsServerTraceRegistry.durableAdmissionEvent(
-                    player, taskType, limit, queued.size(), "QUEUE_FULL_PROTECTED");
             return false;
         }
 
-        RtsServerTraceRegistry.durableAdmissionEvent(
-                player, taskType, limit, queued.size(), "REPLACED_OLDEST_UNPROTECTED");
         cancelDurableSnapshot(player, coordinator, replaceable);
         // 下调上限不批量取消既有任务；主线程内只换一条，同族总数不会增加。
         return true;

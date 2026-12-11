@@ -1,8 +1,6 @@
 package com.rtsbuilding.rtsbuilding.client.screen.topbar;
 
-import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.client.controller.ClientRtsController;
-import com.rtsbuilding.rtsbuilding.client.screen.developer.RtsDeveloperTaskScreen;
 import com.rtsbuilding.rtsbuilding.client.screen.standalone.BuilderScreen;
 import com.rtsbuilding.rtsbuilding.common.build.BuilderMode;
 import com.rtsbuilding.rtsbuilding.uicore.topbar.TopBarUiAction;
@@ -12,7 +10,6 @@ import com.rtsbuilding.rtsbuilding.uicore.topbar.TopBarUiCatalog;
 import com.rtsbuilding.rtsbuilding.uicore.topbar.TopBarUiReducer;
 import com.rtsbuilding.rtsbuilding.uicore.topbar.TopBarUiState;
 import com.rtsbuilding.rtsbuilding.uicore.topbar.TopBarUiTransition;
-import net.minecraft.client.Minecraft;
 import net.neoforged.fml.ModList;
 
 import java.util.ArrayList;
@@ -80,8 +77,7 @@ final class TopBarUiAdapter {
                 screen.toggleTopGuide(buttonCenterX, buttonBottomY);
                 return true;
             case DEVELOPER:
-                Minecraft.getInstance().setScreen(new RtsDeveloperTaskScreen(screen));
-                return true;
+                return false;
             case GEAR:
                 screen.toggleGearMenu();
                 return true;
@@ -110,7 +106,7 @@ final class TopBarUiAdapter {
             case QUICK_BUILD -> canShowQuickBuildButton(id, screen);
             case QUEST_DETECT -> isFtbQuestIntegrationLoaded();
             case RANGE_CULLING -> screen.canUseRangeCulling();
-            case DEVELOPER -> Config.isDeveloperModeEnabled();
+            case DEVELOPER -> false;
             default -> true;
         };
     }

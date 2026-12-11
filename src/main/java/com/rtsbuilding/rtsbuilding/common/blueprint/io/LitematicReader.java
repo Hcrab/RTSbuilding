@@ -30,6 +30,9 @@ import java.util.Map;
  * 支持识别缺失方块并处理方块实体数据。
  */
 final class LitematicReader {
+    private static final long MAX_REGION_VOLUME = 16_777_216L;
+    private static final int MAX_PARSED_BLOCKS = 1_000_000;
+    private static final long MAX_DECOMPRESSED_NBT_BYTES = 32L * 1024L * 1024L;
 
     private LitematicReader() {
     }
@@ -109,10 +112,14 @@ final class LitematicReader {
         int absWidth = Math.abs(width);
         int absHeight = Math.abs(height);
         int absLength = Math.abs(length);
-        long volume = (long) absWidth * absHeight * absLength;
-        if (volume > Integer.MAX_VALUE) {
-            throw new BlueprintParseException("Litematic 区域过大，无法读取: " + fileName);
+        if (absWidth < 0 || absHeight < 0 || absLength < 0) {
+            throw new BlueprintParseException("Litematic 区域尺寸溢出: " + fileName);
         }
+        long volume = (long) absWidth * absHeight;
+        if (volume > MAX_REGION_VOLUME || volume * absLength > MAX_REGION_VOLUME) {
+            throw new BlueprintParseException("Litematic 区域体积超过上限: " + fileName);
+        }
+        volume *= absLength;
 
         // 读取调色板和方块实体
         List<PaletteEntry> palette = readPalette(region.getList("BlockStatePalette", Tag.TAG_COMPOUND), blockLookup);
@@ -154,6 +161,9 @@ final class LitematicReader {
                     position.getX() + local.getX(),
                     position.getY() + local.getY(),
                     position.getZ() + local.getZ());
+            if (out.size() >= MAX_PARSED_BLOCKS) {
+                throw new BlueprintParseException("Litematic 有效方块数超过上限: " + fileName);
+            }
             out.add(new PendingBlock(absolute, paletteEntry, blockEntities.getOrDefault(local, new CompoundTag())));
         }
     }
@@ -259,7 +269,7 @@ final class LitematicReader {
     /** 读取并解压 NBT 数据 */
     private static CompoundTag readCompressed(byte[] data, String fileName) throws BlueprintParseException {
         try {
-            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(128L * 1024L * 1024L));
+            return NbtIo.readCompressed(new ByteArrayInputStream(data), NbtAccounter.create(MAX_DECOMPRESSED_NBT_BYTES));
         } catch (Exception ex) {
             throw new BlueprintParseException("读取压缩 Litematic 蓝图失败: " + fileName, ex);
         }

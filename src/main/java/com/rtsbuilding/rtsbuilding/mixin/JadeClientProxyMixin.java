@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "snownee.jade.util.ClientProxy", remap = false)
 public final class JadeClientProxyMixin {
-    @Inject(method = "shouldShowAfterGui", at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "shouldShowAfterGui", at = @At("RETURN"), cancellable = true, remap = false, require = 0)
     private static void rtsbuilding$showAfterBuilderScreen(
             Minecraft minecraft, Screen screen, CallbackInfoReturnable<Boolean> callback) {
         if (screen instanceof BuilderScreen) {

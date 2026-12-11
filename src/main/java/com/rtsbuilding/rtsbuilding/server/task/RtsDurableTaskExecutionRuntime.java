@@ -366,20 +366,20 @@ final class RtsDurableTaskExecutionRuntime {
         int uncheckpointedUnits = overlay == null ? 0 : overlay.uncheckpointedUnits();
         var player = activeServer == null ? null : activeServer.getPlayerList().getPlayer(payload.ownerId());
         if (player == null || !player.serverLevel().dimension().equals(payload.dimension())) {
-            return durableNoProgress(snapshot, payload.state().cursorUnits(), payload.state().succeededUnits(),
-                    payload.state().failedUnits(), snapshot.payload());
+            return new DurableTaskScheduler.SliceResult(snapshot, 0);
         }
         var session = ServiceRegistry.getInstance().session().getIfPresent(player);
         if (session == null) {
-            return durableNoProgress(snapshot, payload.state().cursorUnits(), payload.state().succeededUnits(),
-                    payload.state().failedUnits(), snapshot.payload());
+            return new DurableTaskScheduler.SliceResult(snapshot, 0);
         }
         if (com.rtsbuilding.rtsbuilding.server.workflow.core.RtsWorkflowEngine.getInstance()
                 .from(player, payload.workflowEntryId()).isEmpty()) {
+            destructionProgressOverlays.remove(snapshot.id());
             var failed = snapshot.nextRevision(
                     com.rtsbuilding.rtsbuilding.server.task.persistence.TaskLifecycleState.FAILED,
                     null, player.serverLevel().getGameTime(), payload.state().cursorUnits(),
-                    payload.state().succeededUnits(), payload.state().failedUnits(), snapshot.payload(),
+                    payload.state().succeededUnits(), payload.state().failedUnits(),
+                    com.rtsbuilding.rtsbuilding.server.task.destruction.DestructionTaskCodec.encode(payload),
                     RtsOperationReason.EXECUTION_ERROR, "workflow_missing");
             return new DurableTaskScheduler.SliceResult(failed, 0);
         }
@@ -448,14 +448,6 @@ final class RtsDurableTaskExecutionRuntime {
         return new DurableTaskScheduler.SliceResult(next, result.processedUnits());
     }
 
-    private DurableTaskScheduler.SliceResult durableNoProgress(
-            com.rtsbuilding.rtsbuilding.server.task.persistence.TaskSnapshot snapshot,
-            int cursor, int succeeded, int failed, net.minecraft.nbt.CompoundTag payload) {
-        var next = snapshot.nextRevision(snapshot.state(), snapshot.waitKey(), snapshot.updatedGameTime(),
-                cursor, succeeded, failed, payload);
-        return new DurableTaskScheduler.SliceResult(next, 0);
-    }
-
     private void projectDurableTerminal(net.minecraft.server.level.ServerPlayer player,
             com.rtsbuilding.rtsbuilding.server.task.persistence.TaskSnapshot snapshot) {
         if (snapshot.workflowEntryId() < 0) return;
@@ -511,7 +503,8 @@ final class RtsDurableTaskExecutionRuntime {
             var failed = snapshot.nextRevision(
                     com.rtsbuilding.rtsbuilding.server.task.persistence.TaskLifecycleState.FAILED,
                     null, player.serverLevel().getGameTime(), payload.state().cursorUnits(),
-                    payload.state().succeededUnits(), payload.state().failedUnits(), snapshot.payload(),
+                    payload.state().succeededUnits(), payload.state().failedUnits(),
+                    com.rtsbuilding.rtsbuilding.server.task.mining.MiningTaskCodec.encode(payload),
                     RtsOperationReason.EXECUTION_ERROR, "workflow_missing");
             return new DurableTaskScheduler.SliceResult(failed, 0);
         }
