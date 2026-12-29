@@ -81,10 +81,13 @@ public final class RtsLinkedHandlerResolutionService {
                     if (!sameDimension && !RtsLinkedStorageResolver.isCrossDimensionStorageAllowed(player)) {
                         continue;
                     }
+                    // 背包移动或嵌套后，同一 UUID 可能换了库存实例。用当前处理器作为租约身份，
+                    // 让旧处理器在蓝图优先从聚合缓存取料之前卸载。仅未携带时复用远程 UUID 回退。
+                    IItemHandler carried = RtsBackpackCompat.findBackpackHandlerByUuid(player, backpackUuid).orElse(null);
                     handler = RtsEndpointLeaseCache.INSTANCE.resolveItem(
-                            player.getUUID(), ref.dimension(), pos, backpackUuid, null,
-                            () -> RtsBackpackCompat.openBackpack(backpackUuid,
-                                    session.linkedStorageInfo.getBackpackItemId(ref), player).orElse(null));
+                            player.getUUID(), ref.dimension(), pos, backpackUuid, carried,
+                            () -> carried != null ? carried : RtsBackpackCompat.openBackpack(backpackUuid,
+                                    session.linkedStorageInfo.getBackpackItemId(ref)).orElse(null));
                 }
 
                 if (handler == null) {
