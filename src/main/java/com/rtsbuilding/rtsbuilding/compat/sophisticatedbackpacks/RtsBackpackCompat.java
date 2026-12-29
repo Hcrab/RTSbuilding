@@ -12,6 +12,8 @@ import net.neoforged.neoforge.items.IItemHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -87,15 +89,6 @@ public final class RtsBackpackCompat {
     public static Optional<IItemHandler> findBackpackHandlerByUuid(ServerPlayer player, UUID uuid) {
         if (!isAvailable() || player == null || uuid == null) {
             return Optional.empty();
-        }
-        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            ItemStack stack = player.getInventory().getItem(i);
-            if (stack == null || stack.isEmpty() || !isBackpackItem(stack)) {
-                continue;
-            }
-            if (uuid.equals(REFLECTION.getStackUuid(stack).orElse(null))) {
-                return REFLECTION.openExistingBackpack(stack);
-            }
         }
         return REFLECTION.findCarriedBackpack(player, uuid)
                 .flatMap(REFLECTION::openExistingBackpack);
@@ -349,31 +342,55 @@ public final class RtsBackpackCompat {
             return Optional.empty();
         }
 
+        // 先检查玩家物品栏和饰品栏，再沿真实槽位查找已绑定的内包。
+        // 这里只定位 UUID，实际存取仍通过目标自己的输入输出接口，不能把外包的组合视图当作子包列表。
         Optional<ItemStack> findCarriedBackpack(ServerPlayer player, UUID uuid) {
-            if (player == null || uuid == null || playerInventoryProviderGet == null
-                    || runOnBackpacks == null || backpackSlotConsumerClass == null) {
-                return Optional.empty();
+            ArrayDeque<ItemStack> pending = new ArrayDeque<>();
+            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+                ItemStack stack = player.getInventory().getItem(i);
+                if (isBackpackItem(stack)) {
+                    if (uuid.equals(getStackUuid(stack).orElse(null))) return Optional.of(stack);
+                    pending.add(stack);
+                }
             }
-            ItemStack[] match = new ItemStack[1];
+            collectRegisteredBackpacks(player, pending);
+            var visited = new HashSet<UUID>();
+            while (!pending.isEmpty()) {
+                ItemStack stack = pending.remove();
+                UUID id = getStackUuid(stack).orElse(null);
+                if (id == null || !visited.add(id)) continue;
+                if (uuid.equals(id)) return Optional.of(stack);
+                try {
+                    Object wrapper = wrapperFromStack(stack);
+                    if (wrapper == null || !(getInventoryHandler.invoke(wrapper) instanceof IItemHandler slots)) continue;
+                    for (int i = 0; i < slots.getSlots(); i++) {
+                        ItemStack child = slots.getStackInSlot(i);
+                        if (isBackpackItem(child)) pending.add(child);
+                    }
+                } catch (IllegalAccessException | InvocationTargetException ignored) {
+                    // 某个旧版容器无法展开时，继续检查玩家携带的其他背包。
+                }
+            }
+            return Optional.empty();
+        }
+
+        private void collectRegisteredBackpacks(ServerPlayer player, ArrayDeque<ItemStack> pending) {
+            if (playerInventoryProviderGet == null || runOnBackpacks == null || backpackSlotConsumerClass == null) return;
             Object consumer = Proxy.newProxyInstance(
                     backpackSlotConsumerClass.getClassLoader(),
                     new Class<?>[]{backpackSlotConsumerClass},
                     (proxy, method, args) -> {
                         if ("accept".equals(method.getName()) && args != null && args.length > 0
-                                && args[0] instanceof ItemStack stack
-                                && uuid.equals(getStackUuid(stack).orElse(null))) {
-                            match[0] = stack;
-                            return true;
+                                && args[0] instanceof ItemStack stack && isBackpackItem(stack)) {
+                            pending.add(stack);
                         }
                         return false;
                     });
             try {
-                Object provider = playerInventoryProviderGet.invoke(null);
-                runOnBackpacks.invoke(provider, player, consumer);
+                runOnBackpacks.invoke(playerInventoryProviderGet.invoke(null), player, consumer);
             } catch (IllegalAccessException | InvocationTargetException | ClassCastException ignored) {
-                return Optional.empty();
+                // 未提供饰品槽访问的版本仍可扫描原版物品栏。
             }
-            return Optional.ofNullable(match[0]);
         }
 
         private Object wrapperFromStack(ItemStack stack)

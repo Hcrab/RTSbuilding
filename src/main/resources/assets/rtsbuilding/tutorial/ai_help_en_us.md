@@ -388,6 +388,8 @@ Directional/connected blocks and block entities need transform and sanitization.
 
 The player/team session owns bindings, browser state, filters, and session flags. Binding records verifiable endpoints; pages are server snapshots sent in bounded pages. Expensive AE2/Refined Storage snapshots are throttled.
 
+Sophisticated Backpacks links follow the backpack UUID. When a linked backpack moves inside another backpack you carry, RTS draws from the current inner inventory. If only the outer backpack is linked, its Inception upgrade and input/output settings control access to the contents. When reporting a discrepancy, include which backpack was linked and the inner count before and after building.
+
 Extraction must preserve the real returned stack. Tools, energy items, backpacks, and capability/NBT-heavy items cannot be matched only by item ID and copied with mutations discarded. Remainders return to the original source first, then an explicit fallback.
 
 Funnel mode is held input: while the key/right mouse is held, the client expresses continued collection intent and the server performs bounded work. Crafting is server-authoritative for recipes, ingredients, container remainders, and destination insertion.

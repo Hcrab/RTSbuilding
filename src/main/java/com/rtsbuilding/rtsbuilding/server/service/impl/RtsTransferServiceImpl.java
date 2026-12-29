@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
 
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -42,7 +43,11 @@ public final class RtsTransferServiceImpl implements TransferService {
 
         long total = 0L;
         List<LinkedHandler> linked = RtsLinkedStorageResolver.resolveLinkedHandlers(player, session);
+        // 嵌套升级会让内外两条链接暴露同一个槽位。只对背包间共享的真实栈去重，
+        // 同物品、同组件的独立栈仍分别计数，不改变任一链接的存取权限。
+        IdentityHashMap<ItemStack, LinkedHandler> seen = null;
         for (LinkedHandler linkedHandler : linked) {
+            boolean backpack = linked.size() > 1 && session.linkedStorageInfo.getBackpackUuid(linkedHandler.ref()) != null;
             IItemHandler handler = linkedHandler.handler();
             for (int slot = 0; slot < handler.getSlots(); slot++) {
                 ItemStack stack = handler.getStackInSlot(slot);
@@ -51,6 +56,11 @@ public final class RtsTransferServiceImpl implements TransferService {
                 }
                 if (!predicate.test(stack)) {
                     continue;
+                }
+                if (backpack) {
+                    if (seen == null) seen = new IdentityHashMap<>();
+                    LinkedHandler owner = seen.putIfAbsent(stack, linkedHandler);
+                    if (owner != null && owner != linkedHandler) continue;
                 }
                 total = RtsCountUtil.saturatedAdd(total, RtsStoragePageBuilder.getHandlerReportedCount(handler, slot, stack));
             }
