@@ -3,10 +3,15 @@ package com.rtsbuilding.rtsbuilding.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.rtsbuilding.rtsbuilding.compat.remote.RtsRemoteMenuCompat;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.OptionalInt;
+import java.util.function.Consumer;
 
 /**
  * 在服务端真正因为 {@code stillValid} 失败而关窗的唯一公共闸门处保护 RTS 远程菜单。
@@ -25,6 +30,15 @@ abstract class ServerPlayerRemoteMenuMixin {
     private boolean rtsbuilding$keepTrackedRemoteMenuOpen(boolean original) {
         ServerPlayer player = (ServerPlayer) (Object) this;
         return original || RtsRemoteMenuCompat.shouldKeepServerRemoteMenuOpen(player.containerMenu, player);
+    }
+
+    @Inject(
+            method = "openMenu(Lnet/minecraft/world/MenuProvider;Ljava/util/function/Consumer;)Ljava/util/OptionalInt;",
+            at = @At("HEAD"),
+            require = 0)
+    private void rtsbuilding$releasePreviousRemoteMenuBeforeOpen(
+            MenuProvider menuProvider, Consumer<?> extraDataWriter, CallbackInfoReturnable<OptionalInt> cir) {
+        RtsRemoteMenuCompat.clearServerRemoteMenu((ServerPlayer) (Object) this);
     }
 
     /**

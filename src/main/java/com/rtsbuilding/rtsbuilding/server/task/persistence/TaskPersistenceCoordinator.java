@@ -28,6 +28,7 @@ import java.util.UUID;
  */
 public final class TaskPersistenceCoordinator {
     public static final long DEFAULT_RECEIPT_RETENTION_TICKS = 7L * 24_000L;
+    public static final int MAX_RETAINED_RECEIPTS = 4_096;
     public static final long MAX_DEDICATED_RECORD_BYTES = TaskCodec.MAX_TASK_PAYLOAD_BYTES + 4_096L;
 
     private final TaskStore store;
@@ -407,17 +408,37 @@ public final class TaskPersistenceCoordinator {
                 List.of(), candidate.estimatedBytes(), deferred);
     }
 
-    /** retention 到期后分批删除 receipt；ACK 前仍保留重放保护。 */
+    /** retention 到期或超出上限后分批删除 receipt；ACK 前仍保留重放保护。 */
     public synchronized PreparationResult prepareReceiptCompaction(long gameTime, int maxRecords) {
         if (maxRecords <= 0) throw new IllegalArgumentException("maxRecords 必须为正数");
         if (inFlight != null) return PreparationResult.inFlight(allDirtyTaskIds());
-        List<TaskId> expired = store.receipts().stream()
-                .filter(receipt -> receipt.expiredAt(gameTime))
-                .map(TaskTombstone::taskId)
-                .toList();
-        if (expired.isEmpty()) return PreparationResult.idle();
-        Set<TaskId> selected = new LinkedHashSet<>(expired.subList(0, Math.min(maxRecords, expired.size())));
-        List<TaskId> deferred = expired.subList(selected.size(), expired.size());
+        List<TaskTombstone> allReceipts = store.receipts();
+        if (allReceipts.isEmpty()) return PreparationResult.idle();
+
+        LinkedHashSet<TaskId> candidates = new LinkedHashSet<>();
+        for (TaskTombstone receipt : allReceipts) {
+            if (receipt.expiredAt(gameTime)) {
+                candidates.add(receipt.taskId());
+            }
+        }
+        int remainingAfterExpired = allReceipts.size() - candidates.size();
+        if (remainingAfterExpired > MAX_RETAINED_RECEIPTS) {
+            int excess = remainingAfterExpired - MAX_RETAINED_RECEIPTS;
+            List<TaskTombstone> byAge = new ArrayList<>(allReceipts);
+            byAge.sort(Comparator.comparingLong(TaskTombstone::completedGameTime)
+                    .thenComparing(TaskTombstone::taskId));
+            for (TaskTombstone receipt : byAge) {
+                if (excess <= 0) break;
+                if (candidates.add(receipt.taskId())) {
+                    excess--;
+                }
+            }
+        }
+        if (candidates.isEmpty()) return PreparationResult.idle();
+
+        List<TaskId> ordered = List.copyOf(candidates);
+        Set<TaskId> selected = new LinkedHashSet<>(ordered.subList(0, Math.min(maxRecords, ordered.size())));
+        List<TaskId> deferred = ordered.subList(selected.size(), ordered.size());
         return prepare(new TaskRepository.Commit(List.of(), List.of(), selected, Set.of()),
                 CommitKind.COMPACTION, List.of(), List.of(), selected, null,
                 List.of(), selected.size() * 64L, new LinkedHashSet<>(deferred));

@@ -1,7 +1,6 @@
 package com.rtsbuilding.rtsbuilding.client.service;
 
 import com.rtsbuilding.rtsbuilding.client.network.RtsClientPacketGateway;
-import com.rtsbuilding.rtsbuilding.client.diagnostic.RtsClientOperationDiagnostics;
 import com.rtsbuilding.rtsbuilding.client.plugin.RtsClientPluginCatalog;
 import com.rtsbuilding.rtsbuilding.client.record.AreaMineBounds;
 import com.rtsbuilding.rtsbuilding.client.screen.ultimine.AreaMineShape;
@@ -28,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class MiningOperationService {
 
@@ -36,6 +36,7 @@ public final class MiningOperationService {
     // =========================================================================
 
     private static final int RTS_MINE_RENDER_ID = 0x525453;
+    private static final AtomicLong NEXT_TRACE_ID = new AtomicLong();
 
     /** Area mine phase: inactive */
     public static final int AREA_MINE_PHASE_NONE = 0;
@@ -151,12 +152,9 @@ public final class MiningOperationService {
         }
         BlockPos pos = hit.getBlockPos();
         int face = hit.getDirection().get3DDataValue();
-        RtsClientOperationDiagnostics.superseded(this.activeMineTraceId);
-        var trace = RtsClientOperationDiagnostics.begin(
-                "MINE_SINGLE", inputKind, inputOrigin, "INTERACT", false, "BLOCK", 1);
-        this.activeMineTraceId = trace.traceId();
-        this.activeMineTraceStartedNanos = trace.startedNanos();
-        this.activeMineInputKind = trace.inputKind();
+        this.activeMineTraceId = NEXT_TRACE_ID.incrementAndGet();
+        this.activeMineTraceStartedNanos = System.nanoTime();
+        this.activeMineInputKind = inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind;
         this.activeMinePos = pos.immutable();
         this.activeMineFace = face;
         this.activeMineToolSlot = Mth.clamp(toolSlot, 0, 8);
@@ -172,7 +170,7 @@ public final class MiningOperationService {
                 shiftDown,
                 rayOrigin,
                 rayDir,
-                trace.traceId(), trace.inputKind());
+                this.activeMineTraceId, this.activeMineInputKind);
     }
 
     /**
@@ -192,12 +190,9 @@ public final class MiningOperationService {
         if (pos == null) {
             return;
         }
-        RtsClientOperationDiagnostics.superseded(this.activeMineTraceId);
-        var trace = RtsClientOperationDiagnostics.begin(
-                "ULTIMINE", inputKind, inputOrigin, "INTERACT", true, "BLOCK", limit);
-        this.activeMineTraceId = trace.traceId();
-        this.activeMineTraceStartedNanos = trace.startedNanos();
-        this.activeMineInputKind = trace.inputKind();
+        this.activeMineTraceId = NEXT_TRACE_ID.incrementAndGet();
+        this.activeMineTraceStartedNanos = System.nanoTime();
+        this.activeMineInputKind = inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind;
         this.activeMinePos = pos.immutable();
         this.activeMineFace = face;
         this.activeMineToolSlot = Mth.clamp(toolSlot, 0, 8);
@@ -212,7 +207,7 @@ public final class MiningOperationService {
                 limit,
                 mode,
                 toolProtectionEnabled,
-                trace.traceId(), trace.inputKind());
+                this.activeMineTraceId, this.activeMineInputKind);
     }
 
     /** Mining progress is maintained server-side; the client does not need to send packets every tick. */
@@ -405,16 +400,8 @@ public final class MiningOperationService {
         this.activeMineToolSlot = Mth.clamp(toolSlot, 0, 8);
         this.mineRenderPos = this.activeMinePos;
         this.mineRenderStage = 0;
-        long width = (long) bounds.maxX() - bounds.minX() + 1L;
-        long height = (long) bounds.maxY() - bounds.minY() + 1L;
-        long depth = (long) bounds.maxZ() - bounds.minZ() + 1L;
-        long areaVolume = width > Long.MAX_VALUE / Math.max(1L, height)
-                ? Long.MAX_VALUE : width * height;
-        areaVolume = areaVolume > Long.MAX_VALUE / Math.max(1L, depth)
-                ? Long.MAX_VALUE : areaVolume * depth;
-        var trace = RtsClientOperationDiagnostics.begin(
-                "AREA_MINE", inputKind, "UI_CONFIRM",
-                "INTERACT", false, "UI", (int) Math.min(Integer.MAX_VALUE, areaVolume));
+        long traceId = NEXT_TRACE_ID.incrementAndGet();
+        RtsTraceInputKind safeKind = inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind;
 
         RtsClientPacketGateway.sendAreaMine(
                 bounds.minX(), bounds.maxX(), bounds.minY(), bounds.maxY(),
@@ -425,8 +412,8 @@ public final class MiningOperationService {
                 areaShapeOrdinal(this.areaMineShape),
                 (byte) (fillMode == null ? ShapeFillMode.FILL : fillMode).ordinal(),
                 toolProtectionEnabled,
-                trace.traceId(),
-                inputKind);
+                traceId,
+                safeKind);
 
         clearAreaMineSession();
     }
@@ -456,10 +443,8 @@ public final class MiningOperationService {
                 selectedMiningToolItemId(selectedItemId, selectedItemPreview),
                 selectedMiningToolPrototype(selectedItemId, selectedItemPreview),
                 toolProtectionEnabled,
-                RtsClientOperationDiagnostics.begin(
-                        "AREA_DESTROY", inputKind, "UI_CONFIRM",
-                        "INTERACT", false, "UI", targets.size()).traceId(),
-                inputKind);
+                NEXT_TRACE_ID.incrementAndGet(),
+                inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind);
         clearAreaMineSession();
     }
 
@@ -487,15 +472,13 @@ public final class MiningOperationService {
         this.activeMineToolSlot = Mth.clamp(toolSlot, 0, 8);
         this.mineRenderPos = anchor;
         this.mineRenderStage = 0;
-        var trace = RtsClientOperationDiagnostics.begin(
-                "CONVENIENCE_DESTROY_" + mode.name(), inputKind, "UI_CONFIRM",
-                "INTERACT", false, "UI", 1);
+        RtsTraceInputKind safeKind = inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind;
         RtsClientPacketGateway.sendConvenienceDestroy(
                 System.nanoTime(), mode, anchor, hit.getDirection(), settings,
                 this.activeMineToolSlot,
                 selectedMiningToolItemId(selectedItemId, selectedItemPreview),
                 selectedMiningToolPrototype(selectedItemId, selectedItemPreview),
-                toolProtectionEnabled, trace.traceId(), trace.inputKind());
+                toolProtectionEnabled, NEXT_TRACE_ID.incrementAndGet(), safeKind);
         clearAreaMineSession();
     }
 
@@ -636,7 +619,6 @@ public final class MiningOperationService {
         this.mineRenderStage = -1;
         this.ultimineProgressProcessed = -1;
         this.ultimineProgressTotal = 0;
-        RtsClientOperationDiagnostics.reset("CLIENT_RESET");
     }
 
     /** Clears mining render (including destroyBlockProgress) and resets all mining state. */

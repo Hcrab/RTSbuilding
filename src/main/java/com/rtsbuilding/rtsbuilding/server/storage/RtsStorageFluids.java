@@ -86,7 +86,7 @@ public final class RtsStorageFluids {
         FluidStack transfer = new FluidStack(fluid, FLUID_TRANSFER_MB);
         int filledIntoBlock = RtsClaimProtectionService.canInteractBlock(
                 player, clickedPos, face, InteractionHand.MAIN_HAND, ItemStack.EMPTY)
-                ? RtsFluidWorldPlacer.fillFluidHandlerAtTarget(level, clickedPos, face, transfer)
+                ? RtsFluidWorldPlacer.fillFluidHandlerAtTarget(player, level, clickedPos, face, transfer)
                 : 0;
         if (filledIntoBlock > 0) {
             int consumed = extractFluidFromNetwork(session, safeFluidHandlers, fluid, filledIntoBlock, true);

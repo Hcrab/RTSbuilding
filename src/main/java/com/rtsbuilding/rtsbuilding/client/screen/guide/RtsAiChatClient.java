@@ -25,10 +25,12 @@ import java.util.function.Consumer;
 public final class RtsAiChatClient {
     public static final URI ENDPOINT = URI.create("https://rts-ai.wordmate.site/v1/chat");
 
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(8))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+    private static final class SharedHttpClientHolder {
+        private static final HttpClient INSTANCE = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(8))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+    }
 
     public CompletableFuture<Void> ask(String prompt,
                                        Consumer<String> onChunk,
@@ -45,7 +47,7 @@ public final class RtsAiChatClient {
 
         return CompletableFuture.runAsync(() -> {
             try {
-                HttpResponse<InputStream> response = this.httpClient.send(
+                HttpResponse<InputStream> response = SharedHttpClientHolder.INSTANCE.send(
                         request, HttpResponse.BodyHandlers.ofInputStream());
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     String detail = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);

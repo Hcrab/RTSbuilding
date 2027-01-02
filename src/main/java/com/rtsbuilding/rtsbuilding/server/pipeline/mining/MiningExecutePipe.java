@@ -117,7 +117,15 @@ public final class MiningExecutePipe implements PipelinePipe<MiningContext> {
         boolean submitted = com.rtsbuilding.rtsbuilding.server.task.RtsTaskEngine.INSTANCE
                 .submitMiningTargets(player, workflowEntryId, java.util.List.of(pos), face, toolSlot,
                         session.mining.miningSelectedToolRequested, toolProtectionEnabled, true);
-        return submitted ? PipelineResult.success()
-                : PipelineResult.failure("无法提交挖掘任务到 TaskStore");
+        if (!submitted) {
+            session.mining.miningToolLease = RtsToolLease.empty();
+            session.mining.miningSelectedToolRequested = false;
+            return PipelineResult.failure("无法提交挖掘任务到 TaskStore");
+        }
+        ctx.setData(ToolBorrowPipe.KEY_ASYNC_TASK_SUBMITTED, true);
+        if (mctx.hasToolLease()) {
+            ctx.setData(ToolBorrowPipe.KEY_TOOL_LEASE_TRANSFERRED, true);
+        }
+        return PipelineResult.success();
     }
 }

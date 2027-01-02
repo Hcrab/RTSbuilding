@@ -62,16 +62,6 @@ class RtsEffectBarrierBoundaryContractTest {
                 .contains("pending.clear()"));
     }
 
-    @Test
-    void developerEffectMetricsUseIncrementalCountersInsteadOfObjectGraphScans() throws IOException {
-        String metrics = Files.readString(Path.of(
-                "src/main/java/com/rtsbuilding/rtsbuilding/server/service/RtsDeveloperMetrics.java"));
-        assertTrue(metrics.contains("recordEffectCommit"));
-        assertTrue(metrics.contains("effectCommittedKinds"));
-        assertTrue(metrics.contains("effectDeferredTargets"));
-        assertFalse(metrics.contains("CompoundTag"));
-    }
-
     private static String readFoundationSources() throws IOException {
         StringBuilder result = new StringBuilder();
         try (var paths = Files.list(EFFECT_PACKAGE)) {

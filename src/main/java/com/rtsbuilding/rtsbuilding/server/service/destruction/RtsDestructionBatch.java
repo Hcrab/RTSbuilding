@@ -3,8 +3,6 @@ package com.rtsbuilding.rtsbuilding.server.service.destruction;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationTraceContext;
 import com.rtsbuilding.rtsbuilding.network.builder.C2SRtsAreaDestroyPayload;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsDiagnosticReason;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsOperationDiagnostics;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryBlockRecord;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryBudget;
 import com.rtsbuilding.rtsbuilding.server.history.ServerHistoryManager;
@@ -334,10 +332,6 @@ public final class RtsDestructionBatch {
             return new ArrayDeque<>();
         }
         if (positions.size() > C2SRtsAreaDestroyPayload.MAX_POSITIONS) {
-            RtsOperationDiagnostics.filteredTargets(
-                    player, trace, workflowEntryId, mode, RtsWorkflowType.AREA_DESTROY,
-                    RtsDiagnosticReason.TARGET_LIMIT_REACHED,
-                    positions.size() - C2SRtsAreaDestroyPayload.MAX_POSITIONS);
             return new ArrayDeque<>();
         }
         ServerLevel level = player.serverLevel();
@@ -348,32 +342,29 @@ public final class RtsDestructionBatch {
 
         LinkedHashSet<BlockPos> unique = new LinkedHashSet<>();
         List<BlockPos> harvestTierBlockedPositions = new ArrayList<>();
-        EnumMap<RtsDiagnosticReason, Integer> filtered = new EnumMap<>(RtsDiagnosticReason.class);
         ItemStack actualTool = RtsMiningValidator.resolveMiningTool(player, toolSlot, linkedTool);
         int maxRequiredLevel = RtsMiningValidator.rangeMiningMaxRequiredLevel(player, creative);
         for (BlockPos raw : sortedPositions) {
             if (raw == null) {
-                increment(filtered, RtsDiagnosticReason.TARGET_INVALID);
                 continue;
             }
             BlockPos pos = raw.immutable();
+            if (!level.hasChunkAt(pos)) {
+                continue;
+            }
             if (!RtsLinkedStorageResolver.canAccessWorldTarget(player, pos)) {
-                increment(filtered, RtsDiagnosticReason.TARGET_INACCESSIBLE);
                 continue;
             }
             if (!RtsClaimProtectionService.canBreakBlock(player, pos, Direction.DOWN)) {
-                increment(filtered, RtsDiagnosticReason.CLAIM_DENIED);
                 continue;
             }
             BlockState state = level.getBlockState(pos);
             if (!RtsMiningValidator.isBreakableBlock(state)
                     || !RtsMiningValidator.hasValidDestroySpeed(state, level, pos)) {
-                increment(filtered, RtsDiagnosticReason.TARGET_UNBREAKABLE);
                 continue;
             }
             if (!creative && MiningSpeedCalculator.computeRemoteDestroyStep(
                     player, state, pos, toolSlot, linkedTool, selectedToolRequested) <= 0.0F) {
-                increment(filtered, RtsDiagnosticReason.DESTROY_SPEED_ZERO);
                 continue;
             }
             if (!RtsMiningValidator.canRangeMineWithTool(
@@ -381,28 +372,15 @@ public final class RtsDestructionBatch {
                 if (RtsMiningValidator.isBlockedByRangeMiningHarvestTier(
                         state, actualTool, creative, maxRequiredLevel)) {
                     harvestTierBlockedPositions.add(pos);
-                    increment(filtered, RtsDiagnosticReason.HARVEST_TIER_TOO_LOW);
-                } else {
-                    increment(filtered, RtsDiagnosticReason.TOOL_CANNOT_HARVEST);
                 }
                 continue;
             }
-            if (!unique.add(pos)) {
-                increment(filtered, RtsDiagnosticReason.TARGET_DUPLICATE);
-            }
+            unique.add(pos);
         }
         if (!harvestTierBlockedPositions.isEmpty()) {
             RtsMiningNetworkHelper.notifyHarvestTierLimit(player, harvestTierBlockedPositions);
         }
-        filtered.forEach((reason, count) -> RtsOperationDiagnostics.filteredTargets(
-                player, trace, workflowEntryId, mode, RtsWorkflowType.AREA_DESTROY,
-                reason, count));
         return new ArrayDeque<>(unique);
-    }
-
-    /** 聚合筛选原因，避免在逐方块热路径中写日志。 */
-    private static void increment(EnumMap<RtsDiagnosticReason, Integer> counts, RtsDiagnosticReason reason) {
-        counts.merge(reason, 1, Integer::sum);
     }
 
     // =========================================================================

@@ -12,15 +12,14 @@ import com.rtsbuilding.rtsbuilding.network.builder.C2SRtsMineTracePayload;
 import com.rtsbuilding.rtsbuilding.network.builder.C2SRtsUltiminePayload;
 import com.rtsbuilding.rtsbuilding.network.builder.C2SRtsUltimineTracePayload;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsMiningStopOrigin;
+import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationTraceContext;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsTraceInputKind;
 import com.rtsbuilding.rtsbuilding.network.RtsTracedPayload;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry;
 import com.rtsbuilding.rtsbuilding.server.network.RtsAreaDestroyFragmentNetwork;
 import com.rtsbuilding.rtsbuilding.server.network.RtsAreaDestroyFragmentReassembler;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.destruction.RtsConvenienceDestroyService;
 import com.rtsbuilding.rtsbuilding.server.service.mining.RtsNativeLeftClickBridge;
-import com.rtsbuilding.rtsbuilding.server.workflow.model.RtsWorkflowType;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,7 +42,7 @@ public final class RtsMiningHandlers {
         long receivedTick = receiveTick(context);
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                var trace = RtsServerTraceRegistry.acceptNetwork(
+                var trace = trace(
                         serverPlayer, null, -1L, 0,
                         RtsTraceInputKind.UNKNOWN.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                         payload.start() ? "MINE_START_LEGACY" : "MINE_STOP_LEGACY",
@@ -75,9 +74,6 @@ public final class RtsMiningHandlers {
                         payload.inputKind(), payload.stopOrigin(),
                         payload.start() ? "MINE_START" : "MINE_STOP", receivedNanos, receivedTick);
                 if (RtsNativeLeftClickBridge.interceptMiningStart(serverPlayer, payload)) {
-                    RtsServerTraceRegistry.terminalWithoutWorkflow(
-                            serverPlayer, trace, RtsWorkflowType.MINE_SINGLE,
-                            "COMPLETED", "NATIVE_LEFT_CLICK_HANDLED");
                     return;
                 }
                 ServiceRegistry.getInstance().mining().mine(
@@ -93,7 +89,7 @@ public final class RtsMiningHandlers {
         long receivedTick = receiveTick(context);
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                var trace = RtsServerTraceRegistry.acceptNetwork(
+                var trace = trace(
                         serverPlayer, null, -1L, 0,
                         RtsTraceInputKind.UNKNOWN.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                         "ULTIMINE_LEGACY", receivedNanos, receivedTick);
@@ -132,7 +128,7 @@ public final class RtsMiningHandlers {
         long receivedTick = receiveTick(context);
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                var trace = RtsServerTraceRegistry.acceptNetwork(
+                var trace = trace(
                         serverPlayer, null, -1L, 0,
                         RtsTraceInputKind.UNKNOWN.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                         "AREA_MINE_LEGACY", receivedNanos, receivedTick);
@@ -172,7 +168,7 @@ public final class RtsMiningHandlers {
         long receivedTick = receiveTick(context);
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                var trace = RtsServerTraceRegistry.acceptNetwork(
+                var trace = trace(
                         serverPlayer, null, -1L, 0,
                         RtsTraceInputKind.UNKNOWN.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                         "AREA_DESTROY_LEGACY", receivedNanos, receivedTick);
@@ -193,7 +189,7 @@ public final class RtsMiningHandlers {
         long receivedTick = receiveTick(context);
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer serverPlayer) {
-                var trace = RtsServerTraceRegistry.acceptNetwork(
+                var trace = trace(
                         serverPlayer, null, -1L, 0,
                         RtsTraceInputKind.UNKNOWN.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                         "CONVENIENCE_DESTROY_LEGACY", receivedNanos, receivedTick);
@@ -278,12 +274,21 @@ public final class RtsMiningHandlers {
                 payload.toolPrototype(), payload.toolProtectionEnabled(), trace);
     }
 
-    private static com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationTraceContext trace(
+    private static RtsOperationTraceContext trace(
             ServerPlayer player, RtsTracedPayload payload, long clientTick, int heldMs,
             byte inputKind, byte stopOrigin, String packet, long receivedNanos, long receivedTick) {
-        return RtsServerTraceRegistry.acceptNetwork(
-                player, payload, clientTick, heldMs, inputKind, stopOrigin,
-                packet, receivedNanos, receivedTick);
+        return new RtsOperationTraceContext(
+                payload == null ? 0L : payload.traceId(),
+                payload == null ? 0 : payload.sequence(),
+                clientTick,
+                heldMs,
+                RtsTraceInputKind.fromWire(inputKind),
+                RtsMiningStopOrigin.fromWire(stopOrigin),
+                packet == null ? "NETWORK" : packet,
+                receivedTick,
+                receivedNanos,
+                player == null ? -1L : player.serverLevel().getGameTime(),
+                "CLIENT");
     }
 
     private static long receiveTick(IPayloadContext context) {

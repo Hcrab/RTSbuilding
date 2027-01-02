@@ -51,7 +51,7 @@ public final class RtsClientRemoteMenuCompat {
      * 兼容失败最多导致远程 GUI 关闭，不能让诊断/反射层炸掉客户端。</p>
      */
     public static RelaxationReport relaxValidation(AbstractContainerMenu menu) {
-        if (menu == null || RtsRemoteMenuCompat.isRemoteMenuPersistenceDisabledForProbe()) {
+        if (menu == null) {
             return RelaxationReport.empty();
         }
         boolean preserveContainerIdentity = menu instanceof ChestMenu;

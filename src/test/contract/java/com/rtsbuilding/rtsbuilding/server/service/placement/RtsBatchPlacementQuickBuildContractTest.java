@@ -11,12 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class RtsBatchPlacementQuickBuildContractTest {
     @Test
-    void publicBatchPlacementKeepsQuickBuildFastPath() throws IOException {
-        assertBatchEntryUsesQuickBuild(Path.of(
-                "src/main/java/com/rtsbuilding/rtsbuilding/server/service/RtsPlacementService.java"));
-    }
-
-    @Test
     void implBatchPlacementKeepsQuickBuildFastPath() throws IOException {
         assertBatchEntryUsesQuickBuild(Path.of(
                 "src/main/java/com/rtsbuilding/rtsbuilding/server/service/impl/RtsPlacementServiceImpl.java"));

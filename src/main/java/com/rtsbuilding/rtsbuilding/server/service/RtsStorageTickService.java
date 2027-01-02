@@ -77,9 +77,30 @@ public final class RtsStorageTickService {
         return registerPlayer(player.getUUID(), handlers);
     }
 
+    public RtsAggregateStorage registerPlayerWithStorePermissions(
+            ServerPlayer player, List<IItemHandler> handlers, List<Boolean> allowStoreFlags) {
+        if (player == null) return null;
+        return registerPlayer(player.getUUID(), handlers, allowStoreFlags);
+    }
+
     /** 以玩家 ID 注册处理器，供生命周期边界和无游戏运行时的回归测试复用。 */
     public RtsAggregateStorage registerPlayer(UUID uuid, List<IItemHandler> handlers) {
+        return registerPlayer(uuid, handlers, null);
+    }
+
+    public RtsAggregateStorage registerPlayer(
+            UUID uuid, List<IItemHandler> handlers, List<Boolean> allowStoreFlags) {
         if (uuid == null) return null;
+        Map<IItemHandler, Boolean> storePermissionByIdentity = new IdentityHashMap<>();
+        if (handlers != null) {
+            for (int i = 0; i < handlers.size(); i++) {
+                IItemHandler h = handlers.get(i);
+                if (h == null) continue;
+                boolean canStore = allowStoreFlags == null || i >= allowStoreFlags.size()
+                        || Boolean.TRUE.equals(allowStoreFlags.get(i));
+                storePermissionByIdentity.merge(h, canStore, Boolean::logicalOr);
+            }
+        }
         List<IItemHandler> normalizedHandlers = distinctByIdentity(handlers);
         RtsAggregateStorage storage = this.playerStorage.computeIfAbsent(uuid, k -> new RtsAggregateStorage());
 
@@ -105,11 +126,14 @@ public final class RtsStorageTickService {
         List<HandlerCachePair> newPairs = new ArrayList<>();
         for (int priority = 0; priority < normalizedHandlers.size(); priority++) {
             IItemHandler handler = normalizedHandlers.get(priority);
+            boolean allowStore = storePermissionByIdentity.getOrDefault(handler, Boolean.TRUE);
             RtsHandlerCache cache = cacheMap.getOrDefault(handler, new RtsHandlerCache());
             if (!cacheMap.containsKey(handler)) {
-                storage.mount(normalizedHandlers.size() - priority, handler, cache); // reverse priority: first = highest
+                storage.mount(normalizedHandlers.size() - priority, handler, cache, allowStore); // reverse priority: first = highest
                 // Immediately populate the cache so page builds don't skip this handler
                 cache.update(handler);
+            } else {
+                storage.updateAllowStore(handler, allowStore);
             }
             newPairs.add(new HandlerCachePair(handler, cache));
         }

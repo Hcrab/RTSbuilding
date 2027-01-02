@@ -49,11 +49,20 @@ public final class RemoteMenuTracker {
      * 又不会因为容器 ID 在稍后被复用而错误放行另一个本地菜单。
      */
     public void markServerSession(ServerPlayer player, AbstractContainerMenu menu) {
+        markServerSession(player, menu, null);
+    }
+
+    public void markServerSession(
+            ServerPlayer player,
+            AbstractContainerMenu menu,
+            Predicate<ServerPlayer> validityCheck) {
         if (player == null || menu == null) {
             clearServer(player);
             return;
         }
-        this.serverMenus.put(player.getUUID(), new TrackedServerMenu(menu.containerId, menu));
+        this.serverMenus.put(
+                player.getUUID(),
+                new TrackedServerMenu(menu.containerId, menu, validityCheck));
     }
 
     public void clearServer(ServerPlayer player) {
@@ -100,11 +109,21 @@ public final class RemoteMenuTracker {
             return false;
         }
         TrackedServerMenu tracked = this.serverMenus.get(player.getUUID());
-        return tracked != null
-                && tracked.containerId() == menu.containerId
-                && tracked.menu() == menu;
+        if (tracked == null
+                || tracked.containerId() != menu.containerId
+                || tracked.menu() != menu) {
+            return false;
+        }
+        if (tracked.validityCheck() != null && !tracked.validityCheck().test(player)) {
+            this.serverMenus.remove(player.getUUID(), tracked);
+            return false;
+        }
+        return true;
     }
 
-    private record TrackedServerMenu(int containerId, AbstractContainerMenu menu) {
+    private record TrackedServerMenu(
+            int containerId,
+            AbstractContainerMenu menu,
+            Predicate<ServerPlayer> validityCheck) {
     }
 }

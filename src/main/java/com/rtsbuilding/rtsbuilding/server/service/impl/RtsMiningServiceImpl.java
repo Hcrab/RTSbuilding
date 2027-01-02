@@ -1,7 +1,6 @@
 package com.rtsbuilding.rtsbuilding.server.service.impl;
 
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationTraceContext;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry;
 import com.rtsbuilding.rtsbuilding.server.pipeline.context.MiningContext;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelineRegistry;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
@@ -71,18 +70,9 @@ public final class RtsMiningServiceImpl implements MiningService {
         boolean committedBatch = session != null
                 && (RtsMiningValidator.isCommittedUltimineBatch(session)
                 || RtsTaskEngine.INSTANCE.hasCommittedMiningBatch(player));
-        int activeWorkflowId = RtsTaskEngine.INSTANCE.activeMiningWorkflowEntry(player);
-        if (activeWorkflowId >= 0) {
-            RtsServerTraceRegistry.markCancelOrigin(
-                    player, activeWorkflowId,
-                    trace == null ? "CLIENT_STOP_UNKNOWN" : trace.stopOrigin().name());
-        }
         if (session != null && !committedBatch) {
             PipelineRegistry.execute(RtsWorkflowType.STOP_MINING,
                     MiningContext.builder(player).operationTrace(trace).build());
-        } else if (session == null) {
-            RtsServerTraceRegistry.terminalWithoutWorkflow(
-                    player, trace, RtsWorkflowType.STOP_MINING, "IGNORED", "STORAGE_SESSION_MISSING");
         }
     }
 

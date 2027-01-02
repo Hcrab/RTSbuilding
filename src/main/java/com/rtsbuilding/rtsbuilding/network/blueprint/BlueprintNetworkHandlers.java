@@ -1,8 +1,10 @@
 package com.rtsbuilding.rtsbuilding.network.blueprint;
 
+import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.common.blueprint.io.BlueprintReaders;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.BlueprintParseException;
 import com.rtsbuilding.rtsbuilding.common.blueprint.model.RtsBlueprint;
+import com.rtsbuilding.rtsbuilding.server.camera.RtsCameraManager;
 import com.rtsbuilding.rtsbuilding.server.pipeline.context.BlueprintContext;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.PipelineRegistry;
 import com.rtsbuilding.rtsbuilding.server.network.RtsClientboundPackets;
@@ -17,6 +19,9 @@ public final class BlueprintNetworkHandlers {
     public static void handlePlace(C2SBlueprintPlacePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+            if (!Config.areBlueprintsEnabled() || !RtsCameraManager.isActive(player)) {
                 return;
             }
             if (payload.data() == null || payload.data().length <= 0) {

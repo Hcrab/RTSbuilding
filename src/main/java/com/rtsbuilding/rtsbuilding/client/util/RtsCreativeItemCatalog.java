@@ -54,6 +54,17 @@ public final class RtsCreativeItemCatalog {
         rebuild(currentContextKey());
     }
 
+    /** 退出世界、切服或重载语言/资源包时立即释放全部缓存的 ItemStack 与 RegistryAccess 引用。 */
+    public void clear() {
+        this.categories.clear();
+        this.entries.clear();
+        this.searchCache.invalidate();
+        this.lastContextKey = "";
+        this.initialized = false;
+        this.lastRebuildMs = 0L;
+        this.entriesVersion++;
+    }
+
     private void refreshIfNeeded() {
         String contextKey = currentContextKey();
         long now = System.currentTimeMillis();
@@ -131,7 +142,9 @@ public final class RtsCreativeItemCatalog {
         }
         String dimension = String.valueOf(mc.level.dimension().location());
         boolean operatorTabs = mc.player != null && mc.player.canUseGameMasterBlocks();
-        return dimension + "|op=" + operatorTabs;
+        String lang = mc.getLanguageManager() != null ? mc.getLanguageManager().getSelected()
+                : (mc.options != null ? mc.options.languageCode : "");
+        return System.identityHashCode(mc.level) + "|" + dimension + "|op=" + operatorTabs + "|lang=" + lang;
     }
 
     private static CreativeModeTab.ItemDisplayParameters resolveItemDisplayParameters() {

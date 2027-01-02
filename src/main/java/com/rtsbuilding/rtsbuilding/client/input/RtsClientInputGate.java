@@ -3,7 +3,6 @@ package com.rtsbuilding.rtsbuilding.client.input;
 
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
 import com.rtsbuilding.rtsbuilding.client.controller.ClientRtsController;
-import com.rtsbuilding.rtsbuilding.client.diagnostic.RtsClientOperationDiagnostics;
 import com.rtsbuilding.rtsbuilding.client.input.overlay.OverlayInteraction;
 import com.rtsbuilding.rtsbuilding.client.popup.RtsCraftFeedbackPopup;
 import com.rtsbuilding.rtsbuilding.client.popup.RtsCraftQuantityDialog;
@@ -14,7 +13,6 @@ import com.rtsbuilding.rtsbuilding.client.screen.standalone.BuilderScreen;
 import com.rtsbuilding.rtsbuilding.client.screen.standalone.RtsCraftTerminalScreen;
 import com.rtsbuilding.rtsbuilding.client.util.RtsClientUiUtil;
 import com.rtsbuilding.rtsbuilding.common.persist.RtsClientUiStateStore;
-import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsAsyncJsonlWriter;
 import com.rtsbuilding.rtsbuilding.network.storage.C2SRtsReturnCarriedPayload;
 import com.rtsbuilding.rtsbuilding.uikit.animation.SystemUiClock;
 import com.rtsbuilding.rtsbuilding.uikit.animation.UiBlink;
@@ -116,7 +114,6 @@ public final class RtsClientInputGate {
     public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         // 登录也主动清一次，覆盖崩服或异常断线时未完整收到退出事件的情况。
         RtsCullingClientState.resetForWorldChange();
-        RtsClientOperationDiagnostics.reset("CLIENT_LOGIN_RESET");
         com.rtsbuilding.rtsbuilding.client.network.RtsClientServerConfigNetwork.beginSession();
         com.rtsbuilding.rtsbuilding.client.network.RtsClientServerConfigNetwork.requestCurrent();
     }
@@ -129,9 +126,9 @@ public final class RtsClientInputGate {
         // Clear stale workflow data so it does not linger in the UI
         // when the player joins a different world (save).
         ClientRtsController.get().clearWorkflowData();
-        RtsClientOperationDiagnostics.reset("CLIENT_LOGOUT");
+        com.rtsbuilding.rtsbuilding.client.util.RtsCreativeItemCatalog.get().clear();
+        com.rtsbuilding.rtsbuilding.client.rendering.builder.EntityGhostRenderer.clearCache();
         com.rtsbuilding.rtsbuilding.client.network.RtsClientServerConfigNetwork.clearSession();
-        RtsAsyncJsonlWriter.flush(Duration.ofMillis(500));
     }
 
     public static List<Rect2i> getJeiOverlayExtraAreas(Screen screen) {

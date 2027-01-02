@@ -50,20 +50,48 @@ public final class RtsAggregateStorage {
      * 以指定优先级挂载一个处理器，并关联一个缓存。
      */
     public void mount(int priority, IItemHandler handler, RtsHandlerCache cache) {
+        mount(priority, handler, cache, true);
+    }
+
+    public void mount(int priority, IItemHandler handler, RtsHandlerCache cache, boolean allowStore) {
         if (inUse.get()) {
             this.pendingMutations.add(() -> {
-                doMount(priority, handler, cache);
+                doMount(priority, handler, cache, allowStore);
             });
             return;
         }
-        doMount(priority, handler, cache);
+        doMount(priority, handler, cache, allowStore);
     }
 
-    private void doMount(int priority, IItemHandler handler, RtsHandlerCache cache) {
+    private void doMount(int priority, IItemHandler handler, RtsHandlerCache cache, boolean allowStore) {
         this.priorityMounts
                 .computeIfAbsent(priority, k -> new ArrayList<>())
-                .add(new CachedHandlerSlot(priority, handler, cache));
+                .add(new CachedHandlerSlot(priority, handler, cache, allowStore));
         rebuildFlatOrder();
+    }
+
+    public void updateAllowStore(IItemHandler handler, boolean allowStore) {
+        if (inUse.get()) {
+            this.pendingMutations.add(() -> doUpdateAllowStore(handler, allowStore));
+            return;
+        }
+        doUpdateAllowStore(handler, allowStore);
+    }
+
+    private void doUpdateAllowStore(IItemHandler handler, boolean allowStore) {
+        boolean changed = false;
+        for (List<CachedHandlerSlot> slots : this.priorityMounts.values()) {
+            for (int i = 0; i < slots.size(); i++) {
+                CachedHandlerSlot cs = slots.get(i);
+                if (cs.handler == handler && cs.allowStore != allowStore) {
+                    slots.set(i, new CachedHandlerSlot(cs.priority, cs.handler, cs.cache, allowStore));
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            rebuildFlatOrder();
+        }
     }
 
     /**
@@ -110,6 +138,7 @@ public final class RtsAggregateStorage {
             // Phase 1: preferred storage (handlers that already have this item)
             for (CachedHandlerSlot cs : this.flatOrdered) {
                 if (remain.isEmpty()) break;
+                if (!cs.allowStore) continue;
                 if (cs.cache.getCount(stack.getItem()) > 0) {
                     remain = insertToHandler(cs.handler, remain, simulate);
                     trackChange(stack.getItem(), remain, stack, simulate);
@@ -121,6 +150,7 @@ public final class RtsAggregateStorage {
             // Phase 2: remaining handlers in priority order
             for (CachedHandlerSlot cs : remaining) {
                 if (remain.isEmpty()) break;
+                if (!cs.allowStore) continue;
                 remain = insertToHandler(cs.handler, remain, simulate);
                 trackChange(stack.getItem(), remain, stack, simulate);
             }
@@ -390,6 +420,6 @@ public final class RtsAggregateStorage {
 
     // ---- 值类型 ------------------------------------------------------------
 
-    record CachedHandlerSlot(int priority, IItemHandler handler, RtsHandlerCache cache) {
+    record CachedHandlerSlot(int priority, IItemHandler handler, RtsHandlerCache cache, boolean allowStore) {
     }
 }

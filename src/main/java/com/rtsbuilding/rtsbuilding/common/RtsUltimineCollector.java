@@ -48,11 +48,13 @@ public final class RtsUltimineCollector {
      * @return 收集到的方块位置列表
      */
     public static List<BlockPos> collect(Level level, BlockPos seed, int limit, int maxRadius, CandidateFilter filter) {
-        if (level == null || seed == null || limit <= 0 || filter == null) {
+        if (level == null || seed == null || limit <= 0 || filter == null || !level.hasChunkAt(seed)) {
             return List.of();
         }
-        return collect(seed, limit, maxRadius, level::getBlockState,
-                (candidatePos, state, seedState) -> filter.test(candidatePos, state, seedState));
+        return collect(seed, limit, maxRadius,
+                pos -> level.hasChunkAt(pos) ? level.getBlockState(pos) : null,
+                (candidatePos, state, seedState) -> state != null && seedState != null
+                        && filter.test(candidatePos, state, seedState));
     }
 
     /**

@@ -77,17 +77,6 @@ class RtsEffectProductionWiringContractTest {
                 "新增同步保存调用会绕过统一屏障；当前允许生命周期、崩溃恢复和生产提交器边界");
     }
 
-    @Test
-    void developerScenarioExportsEffectBarrierHealthCounters() throws IOException {
-        String command = read("server/service/RtsDeveloperScenarioCommand.java");
-        assertTrue(command.contains("effectCommittedKinds"));
-        assertTrue(command.contains("effectRetryTargets"));
-        assertTrue(command.contains("effectDeferredTargets"));
-        assertTrue(command.contains("effectFailedTargets"));
-        assertTrue(command.contains("sessionSnapshots"));
-        assertTrue(command.contains("workflowSnapshots"));
-    }
-
     private static String read(String relative) throws IOException {
         return Files.readString(MAIN.resolve(relative));
     }

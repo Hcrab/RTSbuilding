@@ -4,11 +4,9 @@ import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroyMode;
 import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroyPlanner;
 import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroySettings;
 import com.rtsbuilding.rtsbuilding.common.diagnostics.RtsOperationTraceContext;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsFeature;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
-import com.rtsbuilding.rtsbuilding.server.workflow.model.RtsWorkflowType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -45,12 +43,15 @@ public final class RtsConvenienceDestroyService {
             return new RtsConvenienceDestroyPlanner.Plan(
                     RtsConvenienceDestroyPlanner.ResultCode.INVALID_TARGET, java.util.List.of(), 0);
         }
-        // 在扫描盒体、区块或树群之前先做权限门禁，避免未解锁客户端借请求制造无意义的世界遍历。
+        // 在扫描盒体、区块或树群之前先做权限与区块加载门禁，避免未解锁客户端借请求制造无意义的世界遍历或强制加载区块。
         if (!RtsProgressionManager.canUse(player, RtsFeature.AREA_DESTROY)) {
-            RtsServerTraceRegistry.terminalWithoutWorkflow(
-                    player, trace, RtsWorkflowType.AREA_DESTROY, "REJECTED", "FEATURE_LOCKED");
             return new RtsConvenienceDestroyPlanner.Plan(
                     RtsConvenienceDestroyPlanner.ResultCode.INVALID_TARGET, java.util.List.of(), 0);
+        }
+        if (anchor == null || !player.serverLevel().hasChunkAt(anchor)) {
+            notifyRejected(player, RtsConvenienceDestroyPlanner.ResultCode.UNLOADED_CHUNK, settings, mode);
+            return new RtsConvenienceDestroyPlanner.Plan(
+                    RtsConvenienceDestroyPlanner.ResultCode.UNLOADED_CHUNK, java.util.List.of(), 0);
         }
         RtsConvenienceDestroyPlanner.Plan plan = RtsConvenienceDestroyPlanner.plan(
                 player.serverLevel(), mode, anchor, face, settings,
@@ -58,8 +59,6 @@ public final class RtsConvenienceDestroyService {
                 com.rtsbuilding.rtsbuilding.Config.maxTreeBlocks());
         if (!plan.ready()) {
             notifyRejected(player, plan.code(), settings, mode);
-            RtsServerTraceRegistry.terminalWithoutWorkflow(
-                    player, trace, RtsWorkflowType.AREA_DESTROY, "REJECTED", plan.code().name());
             return plan;
         }
         if (mode == RtsConvenienceDestroyMode.TREE_FELL) {

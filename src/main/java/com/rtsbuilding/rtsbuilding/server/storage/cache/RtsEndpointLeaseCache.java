@@ -1,7 +1,6 @@
 package com.rtsbuilding.rtsbuilding.server.storage.cache;
 
 import com.rtsbuilding.rtsbuilding.compat.ae2.RtsAe2Compat;
-import com.rtsbuilding.rtsbuilding.server.service.RtsDeveloperMetrics;
 import com.rtsbuilding.rtsbuilding.server.service.RtsStorageTickService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -41,7 +40,6 @@ public final class RtsEndpointLeaseCache {
         EndpointKey key = new EndpointKey(playerId, dimension, pos.immutable(), backpackId);
         ItemLease current = itemLeases.get(key);
         if (current != null && current.blockEntityIdentity() == blockEntityIdentity) {
-            RtsDeveloperMetrics.recordEndpointReuse(playerId);
             return current.handler();
         }
         if (current != null) {
@@ -53,7 +51,6 @@ public final class RtsEndpointLeaseCache {
             return null;
         }
         itemLeases.put(key, new ItemLease(playerId, blockEntityIdentity, resolved));
-        RtsDeveloperMetrics.recordEndpointRebuild(playerId);
         return resolved;
     }
 

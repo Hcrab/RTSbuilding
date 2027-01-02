@@ -5,7 +5,6 @@ import com.rtsbuilding.rtsbuilding.server.history.ServerHistoryManager;
 import com.rtsbuilding.rtsbuilding.server.plugin.RtsPluginService;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsFeature;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
-import com.rtsbuilding.rtsbuilding.server.service.RtsDeveloperMetrics;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
 import com.rtsbuilding.rtsbuilding.server.workflow.core.RtsWorkflowEngine;
 import net.minecraft.server.MinecraftServer;
@@ -62,7 +61,6 @@ public final class RtsProductionEffectCommitter
             case SESSION_PERSISTENCE -> {
                 if (session != null) {
                     registry.session().saveToPlayerNbt(player, session);
-                    RtsDeveloperMetrics.recordSessionSnapshot(player);
                 }
             }
             case STORAGE_VIEW_DIRTY -> {
@@ -70,23 +68,11 @@ public final class RtsProductionEffectCommitter
                     registry.page().markStorageViewDirty(player, session);
                 }
             }
-            case WORKFLOW_SNAPSHOT -> {
-                RtsWorkflowEngine.getInstance().flushPlayerNow(
-                        player.getUUID(), player.level().dimension());
-                RtsDeveloperMetrics.recordWorkflowSnapshot(player);
-            }
-            case HISTORY_SNAPSHOT -> {
-                ServerHistoryManager.sendSyncNow(player);
-                RtsDeveloperMetrics.recordHistorySnapshot(player);
-            }
-            case PLUGIN_STATE_SNAPSHOT -> {
-                RtsPluginService.syncToPlayerNow(player);
-                RtsDeveloperMetrics.recordPluginSnapshot(player);
-            }
-            case PROGRESSION_STATE_SNAPSHOT -> {
-                RtsProgressionManager.syncToPlayerNow(player);
-                RtsDeveloperMetrics.recordProgressionSnapshot(player);
-            }
+            case WORKFLOW_SNAPSHOT -> RtsWorkflowEngine.getInstance().flushPlayerNow(
+                    player.getUUID(), player.level().dimension());
+            case HISTORY_SNAPSHOT -> ServerHistoryManager.sendSyncNow(player);
+            case PLUGIN_STATE_SNAPSHOT -> RtsPluginService.syncToPlayerNow(player);
+            case PROGRESSION_STATE_SNAPSHOT -> RtsProgressionManager.syncToPlayerNow(player);
         }
     }
 }

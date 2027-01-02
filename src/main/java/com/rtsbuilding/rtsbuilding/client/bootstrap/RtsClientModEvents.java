@@ -54,11 +54,13 @@ public final class RtsClientModEvents {
         event.registerEntityRenderer(RtsEntities.RTS_CAMERA_ENTITY.get(), RtsCameraEntityRenderer::new);
     }
 
-    /** F3+T 或资源包切换后释放旧 Palette 帧；下一次绘制会从新资源重新烘焙。 */
+    /** F3+T 或资源包/语言切换后释放旧 Palette 帧、蓝图预览与创造物品搜索目录。 */
     @SubscribeEvent
     public static void registerThemeReloadListener(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((ResourceManagerReloadListener) resourceManager ->
-                UiThemeTextureCache.INSTANCE.clear());
+        event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> {
+            UiThemeTextureCache.INSTANCE.clear();
+            com.rtsbuilding.rtsbuilding.client.util.RtsCreativeItemCatalog.get().clear();
+        });
         event.registerReloadListener((ResourceManagerReloadListener) resourceManager ->
                 BlueprintGhostRenderer.invalidate());
     }

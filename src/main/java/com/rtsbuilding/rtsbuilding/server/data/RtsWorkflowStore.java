@@ -61,34 +61,50 @@ public final class RtsWorkflowStore {
         if (server == null || allSlots == null) return;
 
         for (Map.Entry<UUID, Map<ResourceKey<Level>, RtsWorkflowSlotManager>> playerEntry : allSlots.entrySet()) {
-            UUID playerId = playerEntry.getKey();
-            Map<ResourceKey<Level>, RtsWorkflowSlotManager> dimSlots = playerEntry.getValue();
-            if (dimSlots == null || dimSlots.isEmpty()) continue;
-
-            CompoundTag dimensions = new CompoundTag();
-            boolean hasData = false;
-
-            for (Map.Entry<ResourceKey<Level>, RtsWorkflowSlotManager> dimEntry : dimSlots.entrySet()) {
-                ResourceKey<Level> dimension = dimEntry.getKey();
-                RtsWorkflowSlotManager slots = dimEntry.getValue();
-                if (slots == null || slots.occupiedCount() == 0) continue;
-
-                CompoundTag slotsTag = slots.saveToNbt();
-                if (slotsTag != null && !slotsTag.isEmpty()) {
-                    dimensions.put(dimension.location().toString(), slotsTag);
-                    hasData = true;
-                }
-            }
-
-            if (hasData) {
-                CompoundTag playerData = new CompoundTag();
-                playerData.put(KEY_DIMENSIONS, dimensions);
-                cluster(server, playerId).set(WorkflowComponents.FULL_WORKFLOW, playerData);
-            }
+            stagePlayer(server, playerEntry.getKey(), playerEntry.getValue());
         }
 
         // 关键事件后立即刷盘，确保数据落盘
         SaveScheduler.INSTANCE.flushAll();
+    }
+
+    /**
+     * 仅将指定玩家的工作流状态写入其 DataCluster（不触发全服其它玩家的 flushAll）。
+     */
+    public static void savePlayer(MinecraftServer server, UUID playerId,
+                                  Map<ResourceKey<Level>, RtsWorkflowSlotManager> dimSlots) {
+        if (server == null || playerId == null) return;
+        stagePlayer(server, playerId, dimSlots);
+    }
+
+    private static void stagePlayer(MinecraftServer server, UUID playerId,
+                                    Map<ResourceKey<Level>, RtsWorkflowSlotManager> dimSlots) {
+        if (dimSlots == null || dimSlots.isEmpty()) return;
+
+        CompoundTag dimensions = new CompoundTag();
+        boolean hasData = false;
+
+        for (Map.Entry<ResourceKey<Level>, RtsWorkflowSlotManager> dimEntry : dimSlots.entrySet()) {
+            ResourceKey<Level> dimension = dimEntry.getKey();
+            RtsWorkflowSlotManager slots = dimEntry.getValue();
+            if (slots == null || slots.occupiedCount() == 0) continue;
+
+            CompoundTag slotsTag = slots.saveToNbt();
+            if (slotsTag != null && !slotsTag.isEmpty()) {
+                dimensions.put(dimension.location().toString(), slotsTag);
+                hasData = true;
+            }
+        }
+
+        DataCluster dc = cluster(server, playerId);
+        if (hasData) {
+            CompoundTag playerData = new CompoundTag();
+            playerData.put(KEY_DIMENSIONS, dimensions);
+            dc.set(WorkflowComponents.FULL_WORKFLOW, playerData);
+        } else if (!dc.get(WorkflowComponents.FULL_WORKFLOW).isEmpty()) {
+            // 玩家所有工作流已完成或删除：显式写入空 CompoundTag，避免下次登录从旧存档死灰复燃。
+            dc.set(WorkflowComponents.FULL_WORKFLOW, new CompoundTag());
+        }
     }
 
     /**

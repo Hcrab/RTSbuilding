@@ -26,15 +26,26 @@ public final class HistoryCapacityPolicy {
                 || records.size() > maxBlocks) {
             return false;
         }
-        ListTag blockEntities = new ListTag();
+        ListTag blockEntities = null;
+        long rawEstimatedBytes = 64L;
         for (HistoryBlockRecord record : records) {
             if (record == null) return false;
-            if (record.blockEntityData() != null) blockEntities.add(record.blockEntityData().copy());
-            if (record.afterBlockEntityData() != null) {
-                blockEntities.add(record.afterBlockEntityData().copy());
+            CompoundTag before = record.blockEntityData();
+            if (before != null) {
+                if (blockEntities == null) blockEntities = new ListTag();
+                blockEntities.add(before);
+                rawEstimatedBytes += before.sizeInBytes();
+            }
+            CompoundTag after = record.afterBlockEntityData();
+            if (after != null) {
+                if (blockEntities == null) blockEntities = new ListTag();
+                blockEntities.add(after);
+                rawEstimatedBytes += after.sizeInBytes();
             }
         }
-        if (blockEntities.isEmpty()) return true;
+        if (blockEntities == null || blockEntities.isEmpty()) return true;
+        // 未压缩 NBT 体积已不超预算时无需在主线程同步执行 GZIP 压缩试写。
+        if (rawEstimatedBytes <= maxCompressedNbtBytes) return true;
         CompoundTag root = new CompoundTag();
         root.put("blockEntities", blockEntities);
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {

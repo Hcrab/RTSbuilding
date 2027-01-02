@@ -5,6 +5,8 @@ import com.rtsbuilding.rtsbuilding.common.shape.generator.ShapeGeneratorRegistry
 import com.rtsbuilding.rtsbuilding.common.shape.model.AreaShape;
 import com.rtsbuilding.rtsbuilding.common.shape.model.AreaShapeInput;
 import com.rtsbuilding.rtsbuilding.common.shape.model.ShapeFillMode;
+import com.rtsbuilding.rtsbuilding.server.protection.RtsClaimProtectionService;
+import com.rtsbuilding.rtsbuilding.server.storage.resolver.RtsLinkedStorageResolver;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -92,8 +94,10 @@ public final class AreaOperationExecutor {
     public static List<BlockPos> filterBreakableTargets(ServerLevel level, List<BlockPos> targets, ServerPlayer player) {
         List<BlockPos> valid = new ArrayList<>();
         for (BlockPos pos : targets) {
-            if (pos == null) continue;
-            if (!level.mayInteract(player, pos)) continue;
+            if (pos == null || !level.hasChunkAt(pos)) continue;
+            if (!RtsLinkedStorageResolver.canAccessWorldTarget(player, pos)) continue;
+            if (!level.mayInteract(player, pos)
+                    || !RtsClaimProtectionService.canBreakBlock(player, pos, Direction.DOWN)) continue;
             BlockState state = level.getBlockState(pos);
             if (state.isAir() || state.getDestroySpeed(level, pos) < 0.0F) continue;
             valid.add(pos.immutable());
@@ -116,8 +120,9 @@ public final class AreaOperationExecutor {
                                                          BlockState state, ServerPlayer player) {
         List<BlockPos> valid = new ArrayList<>();
         for (BlockPos pos : targets) {
-            if (pos == null) continue;
+            if (pos == null || !level.hasChunkAt(pos)) continue;
             if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()) continue;
+            if (!RtsLinkedStorageResolver.canAccessWorldTarget(player, pos)) continue;
             if (!level.mayInteract(player, pos)) continue;
             if (!state.canSurvive(level, pos)) continue;
             if (!level.getBlockState(pos).canBeReplaced()) continue;

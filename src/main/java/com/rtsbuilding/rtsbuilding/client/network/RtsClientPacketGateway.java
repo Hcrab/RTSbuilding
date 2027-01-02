@@ -2,8 +2,6 @@ package com.rtsbuilding.rtsbuilding.client.network;
 
 import com.rtsbuilding.rtsbuilding.Config;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
-import com.rtsbuilding.rtsbuilding.client.diagnostic.RtsClientOperationDiagnostics;
-import com.rtsbuilding.rtsbuilding.client.developer.RtsDeveloperScenarioTracker;
 import com.rtsbuilding.rtsbuilding.common.build.BuilderMode;
 import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroyMode;
 import com.rtsbuilding.rtsbuilding.common.destruction.RtsConvenienceDestroySettings;
@@ -37,11 +35,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class RtsClientPacketGateway {
     private static final AtomicLong NEXT_AREA_DESTROY_REQUEST_ID =
             new AtomicLong(Math.max(1L, System.nanoTime()));
+    private static final AtomicInteger TRACE_SEQUENCE = new AtomicInteger();
 
     private RtsClientPacketGateway() {
     }
@@ -157,8 +157,6 @@ public final class RtsClientPacketGateway {
     }
 
     public static void sendLinkStorage(BlockPos pos, boolean allowStore) {
-        RtsDeveloperScenarioTracker.getInstance().record(
-                "storage_link_request", "pos=" + pos.toShortString());
         PacketDistributor.sendToServer(new C2SRtsLinkStoragePayload(
                 pos,
                 allowStore ? C2SRtsLinkStoragePayload.MODE_BIDIRECTIONAL : C2SRtsLinkStoragePayload.MODE_EXTRACT_ONLY));
@@ -167,9 +165,6 @@ public final class RtsClientPacketGateway {
     public static void sendBatchLinkStorage(
             BlockPos first, BlockPos second, boolean allowStore) {
         if (first == null || second == null) return;
-        RtsDeveloperScenarioTracker.getInstance().record(
-                "storage_batch_link_request",
-                "first=" + first.toShortString() + ",second=" + second.toShortString());
         PacketDistributor.sendToServer(new C2SRtsBatchLinkStoragePayload(
                 first,
                 second,
@@ -421,7 +416,6 @@ public final class RtsClientPacketGateway {
     private static void sendPlace(BlockHitResult hit, boolean forcePlace, boolean skipIfOccupied, String itemId,
             ItemStack itemPrototype, int rotateSteps, String statePreset, Vec3 rayOrigin, Vec3 rayDir, boolean quickBuild,
             boolean forceEmptyHand) {
-        RtsDeveloperScenarioTracker.getInstance().record("place_request", "count=1");
         ItemStack prototype = itemPrototype == null ? ItemStack.EMPTY : itemPrototype.copy();
         if (!prototype.isEmpty()) {
             prototype.setCount(1);
@@ -521,8 +515,6 @@ public final class RtsClientPacketGateway {
         if (positions.isEmpty()) {
             return;
         }
-        RtsDeveloperScenarioTracker.getInstance().record(
-                "place_batch_request", "count=" + positions.size());
         ItemStack prototype = itemPrototype == null ? ItemStack.EMPTY : itemPrototype.copy();
         if (!prototype.isEmpty()) {
             prototype.setCount(1);
@@ -705,11 +697,7 @@ public final class RtsClientPacketGateway {
     public static void sendAreaMine(int minX, int maxX, int minY, int maxY, int minZ, int maxZ,
             int toolSlot, String toolItemId, ItemStack toolPrototype, byte shapeType, byte fillType,
             boolean toolProtectionEnabled, long traceId, RtsTraceInputKind inputKind) {
-        int targetCount = boundedVolume(minX, maxX, minY, maxY, minZ, maxZ);
-        long volume = targetCount;
-        RtsDeveloperScenarioTracker.getInstance().record("mine_request", "volume=" + volume);
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "AREA_MINE", 0, inputKind, RtsMiningStopOrigin.NONE, targetCount);
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         PacketDistributor.sendToServer(new C2SRtsAreaMineTracePayload(
                 traceId, sequence, clientTick(), 0, inputKind.wireId(), RtsMiningStopOrigin.NONE.wireId(),
                 minX, maxX, minY, maxY, minZ, maxZ,
@@ -739,13 +727,11 @@ public final class RtsClientPacketGateway {
             return;
         }
         if (positions.size() > com.rtsbuilding.rtsbuilding.common.mining.MiningLimits.MAX_VOLUME) {
-            RtsClientOperationDiagnostics.localRejected(traceId, "AREA_DESTROY_TARGET_LIMIT");
             return;
         }
         RtsTraceInputKind safeInputKind = inputKind == null ? RtsTraceInputKind.UNKNOWN : inputKind;
         long requestId = nextAreaDestroyRequestId();
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "AREA_DESTROY", 0, safeInputKind, RtsMiningStopOrigin.NONE, positions.size());
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         List<C2SRtsAreaDestroyFragmentPayload> fragments = C2SRtsAreaDestroyFragmentPayload.split(
                         traceId, requestId, sequence, clientTick(), 0,
                         safeInputKind.wireId(), RtsMiningStopOrigin.NONE.wireId(), positions,
@@ -758,7 +744,6 @@ public final class RtsClientPacketGateway {
         try {
             C2SRtsAreaDestroyFragmentPayload.validateTransfer(fragments, minecraft.level.registryAccess());
         } catch (RuntimeException invalidTransfer) {
-            RtsClientOperationDiagnostics.localRejected(traceId, "AREA_DESTROY_ENCODE_BUDGET");
             if (minecraft.player != null) minecraft.player.displayClientMessage(
                     net.minecraft.network.chat.Component.translatable(
                             "message.rtsbuilding.mining.tool_data_too_large"), false);
@@ -777,8 +762,7 @@ public final class RtsClientPacketGateway {
         if (mode == null || anchor == null) {
             return;
         }
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "CONVENIENCE_DESTROY", 0, inputKind, RtsMiningStopOrigin.NONE, 1);
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         PacketDistributor.sendToServer(new C2SRtsConvenienceDestroyTracePayload(
                 traceId, sequence, clientTick(), 0,
                 inputKind.wireId(), RtsMiningStopOrigin.NONE.wireId(),
@@ -803,9 +787,7 @@ public final class RtsClientPacketGateway {
         Vec3 hitLocation = hit.getLocation();
         Vec3 safeRayOrigin = rayOrigin == null ? Vec3.ZERO : rayOrigin;
         Vec3 safeRayDir = rayDir == null ? Vec3.ZERO : rayDir;
-        RtsDeveloperScenarioTracker.getInstance().record("mine_request", "kind=single");
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "MINE_START", 0, inputKind, RtsMiningStopOrigin.NONE, 1);
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         PacketDistributor.sendToServer(new C2SRtsMineTracePayload(
                 traceId, sequence, clientTick(), 0, inputKind.wireId(), RtsMiningStopOrigin.NONE.wireId(), pos,
                 (byte) hit.getDirection().get3DDataValue(),
@@ -824,9 +806,7 @@ public final class RtsClientPacketGateway {
     public static void sendUltimineStart(BlockPos pos, int face, int toolSlot, String toolItemId, ItemStack toolPrototype,
             int limit, byte mode, boolean toolProtectionEnabled,
             long traceId, RtsTraceInputKind inputKind) {
-        RtsDeveloperScenarioTracker.getInstance().record("mine_request", "kind=ultimine;limit=" + limit);
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "ULTIMINE", 0, inputKind, RtsMiningStopOrigin.NONE, limit);
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         PacketDistributor.sendToServer(new C2SRtsUltimineTracePayload(
                 traceId, sequence, clientTick(), 0, inputKind.wireId(), RtsMiningStopOrigin.NONE.wireId(), pos,
                 (byte) face,
@@ -867,9 +847,7 @@ public final class RtsClientPacketGateway {
 
     public static void sendMineAbort(BlockPos pos, int face, int toolSlot,
             long traceId, int heldMs, RtsTraceInputKind inputKind, RtsMiningStopOrigin stopOrigin) {
-        RtsClientOperationDiagnostics.inputRelease(traceId, heldMs, inputKind, stopOrigin);
-        int sequence = RtsClientOperationDiagnostics.packetSend(
-                traceId, "MINE_STOP", heldMs, inputKind, stopOrigin, 1);
+        int sequence = TRACE_SEQUENCE.incrementAndGet();
         PacketDistributor.sendToServer(new C2SRtsMineTracePayload(
                 traceId, sequence, clientTick(), heldMs, inputKind.wireId(), stopOrigin.wireId(), pos,
                 (byte) face,

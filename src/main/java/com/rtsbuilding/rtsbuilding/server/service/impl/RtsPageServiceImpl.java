@@ -6,7 +6,6 @@ import com.rtsbuilding.rtsbuilding.server.network.RtsClientboundPackets;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsFeature;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
 import com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry;
-import com.rtsbuilding.rtsbuilding.server.service.RtsDeveloperMetrics;
 import com.rtsbuilding.rtsbuilding.server.service.api.PageService;
 import com.rtsbuilding.rtsbuilding.server.service.page.RtsStoragePageRequestCoalescer;
 import com.rtsbuilding.rtsbuilding.server.service.resolver.RtsLinkedHandlerResolutionService;
@@ -118,7 +117,6 @@ public final class RtsPageServiceImpl implements PageService {
                 player, session, page, requestedPageSize,
                 activeHandlers, activeFluidHandlers, sessionId, queryId, requestId);
         RtsClientboundPackets.sendToPlayer(player, result.payload());
-        RtsDeveloperMetrics.recordPageSend(player);
         session.transfer.storageViewDirty = false;
         session.browser.page = result.safePage();
         RtsEffectAccumulator.INSTANCE.markPersistence(player.getUUID(), player.level().dimension());

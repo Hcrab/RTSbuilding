@@ -49,6 +49,10 @@ public final class RtsProgressRefresher {
         }
     }
 
+    public static void clearAll() {
+        BLUEPRINT_REFRESH_TICK.clear();
+    }
+
     /**
      * 刷新放置与蓝图工作流的进度。
      *

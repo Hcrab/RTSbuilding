@@ -14,9 +14,13 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.lang.ref.WeakReference;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Ghost entity renderer for spawn eggs and end crystals in quick-build mode.
@@ -29,8 +33,26 @@ public final class EntityGhostRenderer {
 
     private static final float GHOST_ALPHA = 0.75F;
     private static final float ENTITY_SCALE = 0.95F;
+    private static WeakReference<Level> cachedLevelRef = new WeakReference<>(null);
+    private static final Map<EntityType<?>, Entity> PREVIEW_CACHE = new IdentityHashMap<>();
 
     private EntityGhostRenderer() {
+    }
+
+    public static void clearCache() {
+        cachedLevelRef = new WeakReference<>(null);
+        PREVIEW_CACHE.clear();
+    }
+
+    private static Entity getOrCreatePreviewEntity(Level level, EntityType<?> entityType) {
+        if (level == null || entityType == null) {
+            return null;
+        }
+        if (cachedLevelRef.get() != level) {
+            PREVIEW_CACHE.clear();
+            cachedLevelRef = new WeakReference<>(level);
+        }
+        return PREVIEW_CACHE.computeIfAbsent(entityType, type -> type.create(level));
     }
 
     /**
@@ -54,7 +76,7 @@ public final class EntityGhostRenderer {
         if (entityType == null) {
             return;
         }
-        Entity entity = entityType.create(minecraft.level);
+        Entity entity = getOrCreatePreviewEntity(minecraft.level, entityType);
         if (entity == null) {
             return;
         }
@@ -73,7 +95,7 @@ public final class EntityGhostRenderer {
         if (minecraft == null || minecraft.level == null || blocks == null || blocks.isEmpty()) {
             return;
         }
-        Entity entity = EntityType.END_CRYSTAL.create(minecraft.level);
+        Entity entity = getOrCreatePreviewEntity(minecraft.level, EntityType.END_CRYSTAL);
         if (entity == null) {
             return;
         }

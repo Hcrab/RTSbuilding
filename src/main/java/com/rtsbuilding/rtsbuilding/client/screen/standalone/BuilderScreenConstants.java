@@ -188,26 +188,6 @@ public final class BuilderScreenConstants {
     /** Tab category prefix */
     public static final String CATEGORY_TAB_PREFIX = "tab|";
 
-    // ======================== Texture assets ========================
-    /** PR #71 QuickBuild shape sheet: single block. */
-    public static final ResourceLocation QUICK_BUILD_SINGLE_BLOCK = quickBuildTexture("single_block");
-    /** PR #71 QuickBuild shape sheet: line. */
-    public static final ResourceLocation QUICK_BUILD_LINE_BLOCK = quickBuildTexture("line_block");
-    /** PR #71 QuickBuild shape sheet: square placeholder until final art lands. */
-    public static final ResourceLocation QUICK_BUILD_SQUARE_BLOCK = quickBuildTexture("square_block");
-    /** PR #71 QuickBuild shape sheet: wall placeholder until final art lands. */
-    public static final ResourceLocation QUICK_BUILD_WALL_BLOCK = quickBuildTexture("wall_block");
-    /** PR #71 QuickBuild shape sheet: circle placeholder until final art lands. */
-    public static final ResourceLocation QUICK_BUILD_CIRCLE_BLOCK = quickBuildTexture("circle_block");
-    /** QuickBuild shape sheet: cylinder. */
-    public static final ResourceLocation QUICK_BUILD_CYLINDER_BLOCK = quickBuildTexture("cylinder_block");
-    /** QuickBuild shape sheet: ball. */
-    public static final ResourceLocation QUICK_BUILD_BALL_BLOCK = quickBuildTexture("ball_block");
-    /** PR #71 QuickBuild shape sheet: box placeholder until final art lands. */
-    public static final ResourceLocation QUICK_BUILD_BOX_BLOCK = quickBuildTexture("box_block");
-
-    public static final ResourceLocation QUICK_BUILD_CHAIN_BLOCK = quickBuildTexture("chain_block");
-
     // ======================== Top-bar mode textures ========================
     /** Interact mode (inactive) */
     public static final ResourceLocation TOPBAR_INTERACT_INACTIVE = topbarTexture("mode_interact_inactive");
@@ -318,12 +298,6 @@ public final class BuilderScreenConstants {
     public static final ResourceLocation TOPBAR_QUEST_DETECT_PRESSED = topbarTexture("quest_detect_pressed");
 
     // ======================== Utility methods ========================
-
-    /** Builds QuickBuild texture paths */
-    private static ResourceLocation quickBuildTexture(String key) {
-        ResourceLocation id = ResourceLocation.tryParse("rtsbuilding:textures/gui/quickbuild/" + key + ".png");
-        return id == null ? ResourceLocation.withDefaultNamespace("missingno") : id;
-    }
 
     /** Builds top-bar texture paths */
     private static ResourceLocation topbarTexture(String key) {

@@ -40,7 +40,7 @@ class StageTwoAuthorityContractTest {
         String engine = source("server/task/RtsDurableTaskExecutionRuntime.java");
         assertTrue(between(engine, "executeDurablePlacement(", "executeDurableDestruction(")
                 .contains("durableRevisionAcknowledged(snapshot)"));
-        assertTrue(between(engine, "executeDurableDestruction(", "durableNoProgress(")
+        assertTrue(between(engine, "executeDurableDestruction(", "projectDurableTerminal(")
                 .contains("durableRevisionAcknowledged(snapshot)"));
         assertTrue(between(engine, "executeDurableMining(", "private static boolean durableRevisionAcknowledged(")
                 .contains("durableRevisionAcknowledged(snapshot)"));

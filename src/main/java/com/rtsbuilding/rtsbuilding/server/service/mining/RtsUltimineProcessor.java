@@ -3,8 +3,6 @@ package com.rtsbuilding.rtsbuilding.server.service.mining;
 import com.rtsbuilding.rtsbuilding.RtsbuildingMod;
 import com.rtsbuilding.rtsbuilding.common.AreaOperationExecutor;
 import com.rtsbuilding.rtsbuilding.common.mining.MiningSelectionBounds;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsDiagnosticReason;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsOperationDiagnostics;
 import com.rtsbuilding.rtsbuilding.server.history.HistoryBlockRecord;
 import com.rtsbuilding.rtsbuilding.server.history.ServerHistoryManager;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
@@ -287,9 +285,10 @@ public final class RtsUltimineProcessor {
             int maxRequiredLevel) {
         Deque<BlockPos> targets = new ArrayDeque<>();
         List<BlockPos> harvestTierBlockedPositions = new ArrayList<>();
-        int toolBlockedTargets = 0;
+        ServerLevel level = player.serverLevel();
         for (BlockPos pos : candidatePositions) {
-            BlockState state = player.serverLevel().getBlockState(pos);
+            if (!level.hasChunkAt(pos)) continue;
+            BlockState state = level.getBlockState(pos);
             if (RtsMiningValidator.canRangeMineWithTool(state, actualTool, creative, maxRequiredLevel)) {
                 targets.addLast(pos);
                 continue;
@@ -297,44 +296,12 @@ public final class RtsUltimineProcessor {
             if (RtsMiningValidator.isBlockedByRangeMiningHarvestTier(
                     state, actualTool, creative, maxRequiredLevel)) {
                 harvestTierBlockedPositions.add(pos.immutable());
-            } else {
-                toolBlockedTargets++;
             }
         }
         if (!harvestTierBlockedPositions.isEmpty()) {
-            notifyRangeMiningHarvestTierLimit(player, harvestTierBlockedPositions);
+            RtsMiningNetworkHelper.notifyHarvestTierLimit(player, harvestTierBlockedPositions);
         }
-        logFilteredTargets(player, RtsDiagnosticReason.TOOL_CANNOT_HARVEST, toolBlockedTargets);
         return targets;
-    }
-
-    private static void notifyRangeMiningHarvestTierLimit(
-            ServerPlayer player,
-            List<BlockPos> skippedPositions) {
-        RtsMiningNetworkHelper.notifyHarvestTierLimit(player, skippedPositions);
-        logFilteredTargets(
-                player, RtsDiagnosticReason.HARVEST_TIER_TOO_LOW, skippedPositions.size());
-    }
-
-    private static void logFilteredTargets(
-            ServerPlayer player, RtsDiagnosticReason reason, int targetCount) {
-        if (player == null || targetCount <= 0) return;
-        RtsStorageSession session =
-                com.rtsbuilding.rtsbuilding.server.service.ServiceRegistry.getInstance()
-                        .session().getIfPresent(player);
-        int workflowId = session == null ? -1 : session.mining.workflowEntryId;
-        RtsWorkflowType workflowType = workflowId < 0
-                ? null
-                : RtsWorkflowEngine.getInstance().from(player, workflowId)
-                        .map(token -> token.getProgress().type())
-                        .orElse(null);
-        RtsOperationDiagnostics.filteredTargets(
-                player,
-                workflowId,
-                session == null ? "-" : session.mode.name(),
-                workflowType,
-                reason,
-                targetCount);
     }
 
 

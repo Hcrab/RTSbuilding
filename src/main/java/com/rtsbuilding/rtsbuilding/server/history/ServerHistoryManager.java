@@ -260,6 +260,10 @@ public final class ServerHistoryManager {
         playerHistories.remove(playerId);
     }
 
+    public static void clearAll() {
+        playerHistories.clear();
+    }
+
     public static void cleanupIfNeeded() {
         long now = System.currentTimeMillis();
         if (now - lastCleanupTime < CLEANUP_INTERVAL_MS) {

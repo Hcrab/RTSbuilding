@@ -47,6 +47,10 @@ public final class RtsFluidWorldPlacer {
      * 返回填充的流体量（以 mb 为单位），如果未找到兼容的处理器则返回 0。
      */
     public static int fillFluidHandlerAtTarget(ServerLevel level, BlockPos clickedPos, Direction face, FluidStack fluidStack) {
+        return fillFluidHandlerAtTarget(null, level, clickedPos, face, fluidStack);
+    }
+
+    public static int fillFluidHandlerAtTarget(ServerPlayer player, ServerLevel level, BlockPos clickedPos, Direction face, FluidStack fluidStack) {
         if (fluidStack.isEmpty() || !level.hasChunkAt(clickedPos)) {
             return 0;
         }
@@ -58,7 +62,9 @@ public final class RtsFluidWorldPlacer {
         }
 
         BlockPos adjacent = clickedPos.relative(face);
-        if (level.hasChunkAt(adjacent)) {
+        if (level.hasChunkAt(adjacent)
+                && (player == null || com.rtsbuilding.rtsbuilding.server.protection.RtsClaimProtectionService
+                        .canInteractBlock(player, adjacent, face.getOpposite(), InteractionHand.MAIN_HAND, ItemStack.EMPTY))) {
             addFluidHandlerCandidate(level, adjacent, face.getOpposite(), candidates);
             addFluidHandlerCandidate(level, adjacent, null, candidates);
             for (Direction direction : Direction.values()) {
@@ -133,15 +139,10 @@ public final class RtsFluidWorldPlacer {
             return false;
         }
 
-        BlockPlaceContext context = new BlockPlaceContext(
-                level,
-                player,
-                InteractionHand.MAIN_HAND,
-                ItemStack.EMPTY,
-                placementHit);
-        boolean isDestNonSolid = !state.isSolid();
-        boolean isDestReplaceable = state.canBeReplaced(context);
-        if ((isDestNonSolid || isDestReplaceable) && !state.liquid()) {
+        boolean isDestReplaceable = state.canBeReplaced(fluid)
+                && !state.hasBlockEntity()
+                && state.getDestroySpeed(level, pos) >= 0.0F;
+        if (isDestReplaceable && !state.isAir() && !state.liquid()) {
             level.destroyBlock(pos, true);
         }
         return level.setBlock(pos, placeState, 11);
@@ -158,17 +159,12 @@ public final class RtsFluidWorldPlacer {
         }
 
         BlockState state = level.getBlockState(pos);
-        BlockPlaceContext context = new BlockPlaceContext(
-                level,
-                player,
-                InteractionHand.MAIN_HAND,
-                ItemStack.EMPTY,
-                placementHit == null ? new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false) : placementHit);
         boolean canContain = state.getBlock() instanceof LiquidBlockContainer liquidContainer
                 && liquidContainer.canPlaceLiquid(player, level, pos, state, fluid);
-        boolean isDestNonSolid = !state.isSolid();
-        boolean isDestReplaceable = state.canBeReplaced(context);
-        return level.isEmptyBlock(pos) || isDestNonSolid || isDestReplaceable || canContain;
+        boolean isDestReplaceable = state.canBeReplaced(fluid)
+                && !state.hasBlockEntity()
+                && state.getDestroySpeed(level, pos) >= 0.0F;
+        return level.isEmptyBlock(pos) || isDestReplaceable || canContain;
     }
 
     private static BlockHitResult resolveFluidPlacementHit(BlockHitResult sourceHit, BlockPos targetPos) {

@@ -35,6 +35,9 @@ final class BuildingGadgetsTemplateReader {
     private static final int B1_BYTE_MASK = 0xFF;
     private static final int B2_BYTE_MASK = 0xFF_FF;
     private static final int B3_BYTE_MASK = 0xFF_FF_FF;
+    private static final long MAX_TEMPLATE_VOLUME = 16_777_216L;
+    private static final int MAX_PARSED_BLOCKS = 1_000_000;
+    private static final long MAX_DECOMPRESSED_NBT_BYTES = 32L * 1024L * 1024L;
 
     private BuildingGadgetsTemplateReader() {
     }
@@ -106,8 +109,12 @@ final class BuildingGadgetsTemplateReader {
         }
 
         Bounds bounds = Bounds.from(readBlockPos(tag.getCompound("startpos")), readBlockPos(tag.getCompound("endpos")));
+        bounds.requireBoundedVolume(fileName);
         List<PaletteEntry> palette = readPalette(tag.getList("blockstatemap", Tag.TAG_COMPOUND), blockLookup);
         int[] stateList = tag.getIntArray("statelist");
+        if (stateList.length > MAX_TEMPLATE_VOLUME) {
+            throw new BlueprintParseException("Building Gadgets 模板方块数组超过上限: " + fileName);
+        }
         List<RtsBlueprintBlock> blocks = new ArrayList<>();
         int index = 0;
         // 遍历包围盒内的所有位置，映射到调色板索引
@@ -144,6 +151,9 @@ final class BuildingGadgetsTemplateReader {
 
         // 解析旧版：编码位置和方块数据
         ListTag posList = nbt.getList("pos", Tag.TAG_LONG);
+        if (posList.size() > MAX_PARSED_BLOCKS) {
+            throw new BlueprintParseException("Building Gadgets 旧版模板方块数超过上限: " + fileName);
+        }
         ListTag dataList = nbt.getList("data", Tag.TAG_COMPOUND);
         Map<BlockPos, PaletteEntry> byPos = new HashMap<>();
         for (Tag rawPos : posList) {
@@ -163,6 +173,7 @@ final class BuildingGadgetsTemplateReader {
         }
 
         Bounds bounds = readLegacyBounds(root, nbt, byPos);
+        bounds.requireBoundedVolume(fileName);
         List<RtsBlueprintBlock> blocks = new ArrayList<>();
         for (Map.Entry<BlockPos, PaletteEntry> entry : byPos.entrySet()) {
             addBlock(blocks, entry.getKey(), bounds.min(), entry.getValue());
@@ -174,7 +185,7 @@ final class BuildingGadgetsTemplateReader {
     private static CompoundTag readCompressedBody(String body, String fileName) throws BlueprintParseException {
         try {
             byte[] decoded = Base64.getDecoder().decode(body);
-            return NbtIo.readCompressed(new ByteArrayInputStream(decoded), NbtAccounter.create(128L * 1024L * 1024L));
+            return NbtIo.readCompressed(new ByteArrayInputStream(decoded), NbtAccounter.create(MAX_DECOMPRESSED_NBT_BYTES));
         } catch (Exception ex) {
             throw new BlueprintParseException("读取 Building Gadgets 模板 body 失败: " + fileName, ex);
         }
@@ -225,15 +236,21 @@ final class BuildingGadgetsTemplateReader {
 
     /** 将方块添加到结果列表（转换绝对坐标到相对坐标） */
     private static void addBlock(List<RtsBlueprintBlock> blocks, BlockPos absolutePos, BlockPos min,
-            PaletteEntry entry) {
+            PaletteEntry entry) throws BlueprintParseException {
         BlockPos relative = absolutePos.offset(-min.getX(), -min.getY(), -min.getZ());
         if (!entry.missingBlockId().isBlank()) {
+            if (blocks.size() >= MAX_PARSED_BLOCKS) {
+                throw new BlueprintParseException("Building Gadgets 有效方块数超过上限");
+            }
             blocks.add(RtsBlueprintBlock.missing(relative, entry.missingBlockId(), new CompoundTag()));
             return;
         }
         BlockState state = entry.state();
         if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
             return;
+        }
+        if (blocks.size() >= MAX_PARSED_BLOCKS) {
+            throw new BlueprintParseException("Building Gadgets 有效方块数超过上限");
         }
         blocks.add(new RtsBlueprintBlock(relative, state, new CompoundTag()));
     }
@@ -383,6 +400,20 @@ final class BuildingGadgetsTemplateReader {
             }
             return first == null ? new Bounds(BlockPos.ZERO, BlockPos.ZERO)
                     : new Bounds(new BlockPos(minX, minY, minZ), new BlockPos(maxX, maxY, maxZ));
+        }
+
+        void requireBoundedVolume(String fileName) throws BlueprintParseException {
+            long dx = (long) this.max.getX() - this.min.getX() + 1L;
+            long dy = (long) this.max.getY() - this.min.getY() + 1L;
+            long dz = (long) this.max.getZ() - this.min.getZ() + 1L;
+            if (dx <= 0L || dy <= 0L || dz <= 0L
+                    || dx > MAX_TEMPLATE_VOLUME
+                    || dy > MAX_TEMPLATE_VOLUME
+                    || dz > MAX_TEMPLATE_VOLUME
+                    || dx * dy > MAX_TEMPLATE_VOLUME
+                    || dx * dy * dz > MAX_TEMPLATE_VOLUME) {
+                throw new BlueprintParseException("Building Gadgets 模板包围盒体积超过上限: " + fileName);
+            }
         }
 
         Vec3i size() {

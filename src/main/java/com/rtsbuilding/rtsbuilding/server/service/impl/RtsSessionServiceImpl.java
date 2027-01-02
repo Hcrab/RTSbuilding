@@ -74,7 +74,6 @@ public final class RtsSessionServiceImpl implements SessionService {
         cluster.set(SessionComponents.LINKED_STORAGE, SessionSerializer.serializeLinkedStorage(session));
         cluster.set(SessionComponents.UI_MEMORY, SessionSerializer.serializeUiMemory(player, session));
         cluster.set(SessionComponents.PLACEMENT, SessionSerializer.serializePlacement(player, session));
-        cluster.set(SessionComponents.DESTROY, SessionSerializer.serializeDestroy(player, session));
         cluster.set(SessionComponents.DROP_BUFFER, SessionSerializer.serializeDropBuffer(player, session));
         cluster.set(SessionComponents.FUNNEL, SessionSerializer.serializeFunnel(player, session));
     }
@@ -120,8 +119,9 @@ public final class RtsSessionServiceImpl implements SessionService {
     @Override
     public void onRtsDisabled(ServerPlayer player) {
         RtsStorageSession session = getOrCreate(player);
-        RtsTaskEngine.INSTANCE.preparePlayerDetach(player);
+        // 先归还借出的挖掘/拆除工具回原槽位，再冲刷掉落物缓冲，防止掉落物挤占工具原槽位（Issue #130）。
         cleanupSession(player, session, true);
+        RtsTaskEngine.INSTANCE.preparePlayerDetach(player);
         RtsTaskEngine.INSTANCE.pauseAllWorkflowTasks(player);
         RtsWorkflowEngine.getInstance().pauseAllActive(player.getUUID(), true);
         saveToPlayerNbt(player, session);
@@ -144,7 +144,7 @@ public final class RtsSessionServiceImpl implements SessionService {
         sessions.remove(player.getUUID());
         cleanupPlayerCaches(player);
         RtsEndpointLeaseCache.INSTANCE.invalidatePlayer(player.getUUID());
-        RtsWorkflowEngine.getInstance().saveAll(player.getServer());
+        RtsWorkflowEngine.getInstance().savePlayer(player.getServer(), player.getUUID());
     }
 
     @Override
@@ -162,8 +162,8 @@ public final class RtsSessionServiceImpl implements SessionService {
      * 注意：不会保存会话或清除玩家缓存。
      */
     private void cleanupSession(ServerPlayer player, RtsStorageSession session, boolean notify) {
-        RtsDropAbsorber.flushDropBufferToPlayer(player, session);
         RtsMiningStateMachine.releaseMiningResources(player, session);
+        RtsDropAbsorber.flushDropBufferToPlayer(player, session);
         registry.pathfinding().cancel(player);
         registry.funnel().disableAndFlush(player, session);
         RtsRemoteMenuService.closeTracked(player, session);
@@ -189,7 +189,6 @@ public final class RtsSessionServiceImpl implements SessionService {
         root.merge(cluster.get(SessionComponents.LINKED_STORAGE));
         root.merge(cluster.get(SessionComponents.UI_MEMORY));
         root.merge(cluster.get(SessionComponents.PLACEMENT));
-        root.merge(cluster.get(SessionComponents.DESTROY));
         root.merge(cluster.get(SessionComponents.DROP_BUFFER));
         root.merge(cluster.get(SessionComponents.FUNNEL));
 

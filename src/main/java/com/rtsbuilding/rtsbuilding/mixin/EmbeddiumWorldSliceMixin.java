@@ -26,7 +26,8 @@ public abstract class EmbeddiumWorldSliceMixin {
             method = "getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;",
             at = @At("HEAD"),
             cancellable = true,
-            remap = false)
+            remap = false,
+            require = 0)
     private void rtsbuilding$cullBlockState(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {
         if (RtsCullingClientState.shouldCull(pos)) {
             cir.setReturnValue(Blocks.AIR.defaultBlockState());
@@ -37,9 +38,10 @@ public abstract class EmbeddiumWorldSliceMixin {
             method = "getBlockState(III)Lnet/minecraft/world/level/block/state/BlockState;",
             at = @At("HEAD"),
             cancellable = true,
-            remap = false)
+            remap = false,
+            require = 0)
     private void rtsbuilding$cullBlockState(int x, int y, int z, CallbackInfoReturnable<BlockState> cir) {
-        if (RtsCullingClientState.shouldCull(new BlockPos(x, y, z))) {
+        if (RtsCullingClientState.shouldCull(x, y, z)) {
             cir.setReturnValue(Blocks.AIR.defaultBlockState());
         }
     }
@@ -48,7 +50,8 @@ public abstract class EmbeddiumWorldSliceMixin {
             method = "getFluidState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;",
             at = @At("HEAD"),
             cancellable = true,
-            remap = false)
+            remap = false,
+            require = 0)
     private void rtsbuilding$cullFluidState(BlockPos pos, CallbackInfoReturnable<FluidState> cir) {
         if (RtsCullingClientState.shouldCull(pos)) {
             cir.setReturnValue(Blocks.AIR.defaultBlockState().getFluidState());
@@ -59,7 +62,8 @@ public abstract class EmbeddiumWorldSliceMixin {
             method = "getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;",
             at = @At("HEAD"),
             cancellable = true,
-            remap = false)
+            remap = false,
+            require = 0)
     private void rtsbuilding$cullBlockEntity(BlockPos pos, CallbackInfoReturnable<BlockEntity> cir) {
         if (RtsCullingClientState.shouldCull(pos)) {
             cir.setReturnValue(null);
@@ -70,9 +74,10 @@ public abstract class EmbeddiumWorldSliceMixin {
             method = "getBlockEntity(III)Lnet/minecraft/world/level/block/entity/BlockEntity;",
             at = @At("HEAD"),
             cancellable = true,
-            remap = false)
+            remap = false,
+            require = 0)
     private void rtsbuilding$cullBlockEntity(int x, int y, int z, CallbackInfoReturnable<BlockEntity> cir) {
-        if (RtsCullingClientState.shouldCull(new BlockPos(x, y, z))) {
+        if (RtsCullingClientState.shouldCull(x, y, z)) {
             cir.setReturnValue(null);
         }
     }

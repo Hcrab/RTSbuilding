@@ -77,13 +77,30 @@ public final class AtomicBlueprintBlobRepository {
      * 上层只能使用同一个仓库实例签发的 receipt 建立 task root 引用。
      */
     public DurableBlueprintBlobReceipt writeDurably(BlueprintBlobRecord record) {
-        WriteOutcome outcome = writeOnce(record);
-        LoadResult.Found found = requireFoundResult(load(record.assetId()));
-        requireSame(found.record(), record);
-        TaskAssetMetadata metadata = new TaskAssetMetadata(
-                record.assetId(), record.taskId(), "blueprint", record.sha256(),
-                found.compressedBytes(), codec.logicalBytes(record));
-        return new DurableBlueprintBlobReceipt(receiptIssuer, metadata, outcome);
+        Objects.requireNonNull(record, "record");
+        synchronized (assetLock(record.assetId())) {
+            VerifiedWriteResult result = writeAndVerifyLocked(record);
+            TaskAssetMetadata metadata = new TaskAssetMetadata(
+                    record.assetId(), record.taskId(), "blueprint", record.sha256(),
+                    result.compressedBytes(), codec.logicalBytes(record));
+            return new DurableBlueprintBlobReceipt(receiptIssuer, metadata, result.outcome());
+        }
+    }
+
+    /** 一步完成原子写入、物理单次回读验证与 admission pin，消除 4x 重复 GZIP 解压放大。 */
+    public DurableBlueprintAdmissionProof writeAndVerifyForAdmission(BlueprintBlobRecord record) {
+        Objects.requireNonNull(record, "record");
+        TaskAssetId assetId = record.assetId();
+        synchronized (assetLock(assetId)) {
+            VerifiedWriteResult result = writeAndVerifyLocked(record);
+            TaskAssetMetadata metadata = new TaskAssetMetadata(
+                    assetId, record.taskId(), "blueprint", record.sha256(),
+                    result.compressedBytes(), codec.logicalBytes(record));
+            VerifiedDurableBlueprintBlob verified = new VerifiedDurableBlueprintBlob(
+                    metadata, result.record().blockCount());
+            admissionPins.merge(assetId, 1, Integer::sum);
+            return new DurableBlueprintAdmissionProof(receiptIssuer, verified, result.outcome());
+        }
     }
 
     /** 拒绝另一世界/另一仓库实例签发或伪造的 receipt。 */
@@ -185,17 +202,21 @@ public final class AtomicBlueprintBlobRepository {
     }
 
     private WriteOutcome writeOnceLocked(BlueprintBlobRecord record) {
+        return writeAndVerifyLocked(record).outcome();
+    }
+
+    private VerifiedWriteResult writeAndVerifyLocked(BlueprintBlobRecord record) {
         Set<TaskAssetId> maintenanceLive = maintenanceLiveAssetIds;
         if (maintenanceLive != null && !maintenanceLive.contains(record.assetId())) {
             throw new BlobRepositoryException("blob 目录正在按启动 root 维护，暂不接纳新蓝图资产");
         }
         Path target = path(record.assetId());
         if (Files.exists(target)) {
-            BlueprintBlobRecord existing = requireFound(load(record.assetId()));
-            requireSame(existing, record);
+            LoadResult.Found existing = requireFoundResult(load(record.assetId()));
+            requireSame(existing.record(), record);
             forceFile(target);
             forceDirectoryBestEffort(directory);
-            return WriteOutcome.ALREADY_PRESENT;
+            return new VerifiedWriteResult(WriteOutcome.ALREADY_PRESENT, existing.record(), existing.compressedBytes());
         }
         if (writeAdmissionReadOnly) {
             throw new BlobRepositoryException("blob 目录扫描已超过维护配额，拒绝接纳新蓝图资产");
@@ -209,21 +230,17 @@ public final class AtomicBlueprintBlobRepository {
             if (compressedBytes <= 0L || compressedBytes > BlueprintBlobCodec.MAX_COMPRESSED_BYTES) {
                 throw new IOException("blob 压缩文件大小越界: " + compressedBytes);
             }
-            try (var input = new BufferedInputStream(Files.newInputStream(temporary))) {
-                requireSame(codec.decodeCompressed(input, compressedBytes), record);
-            }
             if (!moveNew(temporary, target, atomicMover)) {
-                BlueprintBlobRecord existing = requireFound(load(record.assetId()));
-                requireSame(existing, record);
+                LoadResult.Found existing = requireFoundResult(load(record.assetId()));
+                requireSame(existing.record(), record);
                 forceFile(target);
                 forceDirectoryBestEffort(directory);
-                return WriteOutcome.ALREADY_PRESENT;
+                return new VerifiedWriteResult(WriteOutcome.ALREADY_PRESENT, existing.record(), existing.compressedBytes());
             }
-            forceFile(target);
             forceDirectoryBestEffort(directory);
-            BlueprintBlobRecord verified = requireFound(load(record.assetId()));
-            requireSame(verified, record);
-            return WriteOutcome.WRITTEN;
+            LoadResult.Found verified = requireFoundResult(load(record.assetId()));
+            requireSame(verified.record(), record);
+            return new VerifiedWriteResult(WriteOutcome.WRITTEN, verified.record(), verified.compressedBytes());
         } catch (IOException | RuntimeException failure) {
             try {
                 Files.deleteIfExists(temporary);
@@ -232,6 +249,9 @@ public final class AtomicBlueprintBlobRepository {
             }
             throw new BlobRepositoryException("原子写入蓝图 blob 失败: " + record.assetId(), failure);
         }
+    }
+
+    private record VerifiedWriteResult(WriteOutcome outcome, BlueprintBlobRecord record, long compressedBytes) {
     }
 
     public LoadResult load(TaskAssetId assetId) {

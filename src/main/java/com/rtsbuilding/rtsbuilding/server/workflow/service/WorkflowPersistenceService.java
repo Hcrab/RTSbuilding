@@ -37,6 +37,12 @@ public final class WorkflowPersistenceService {
         RtsWorkflowStore.saveAll(server, playerSlots);
     }
 
+    public void savePlayer(MinecraftServer server, UUID playerId,
+                           Map<ResourceKey<Level>, RtsWorkflowSlotManager> dimSlots) {
+        if (server == null || playerId == null) return;
+        RtsWorkflowStore.savePlayer(server, playerId, dimSlots);
+    }
+
     /**
      * 从世界存档文件加载指定玩家的工作流条目。
      *

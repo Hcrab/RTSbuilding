@@ -38,9 +38,13 @@ public record RtsCullingBox(int id, BlockPos min, BlockPos max) {
     }
 
     public boolean contains(BlockPos pos) {
-        return pos.getX() >= min.getX() && pos.getX() <= max.getX()
-                && pos.getY() >= min.getY() && pos.getY() <= max.getY()
-                && pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ();
+        return pos != null && contains(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    public boolean contains(int x, int y, int z) {
+        return x >= min.getX() && x <= max.getX()
+                && y >= min.getY() && y <= max.getY()
+                && z >= min.getZ() && z <= max.getZ();
     }
 
     public int width() {

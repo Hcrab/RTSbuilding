@@ -394,18 +394,6 @@ class UiProductionAdapterContractTest {
     }
 
     @Test
-    void 开发者任务页也只消费Kit诊断主题() throws IOException {
-        String developer = read(
-                "src/main/java/com/rtsbuilding/rtsbuilding/client/screen/developer/RtsDeveloperTaskScreen.java");
-        String style = read(
-                "src/uiKit/java/com/rtsbuilding/rtsbuilding/uikit/theme/DeveloperScreenStyle.java");
-
-        assertTrue(developer.contains("DeveloperScreenStyle."));
-        assertFalse(developer.matches("(?s).*0x[0-9A-Fa-f]{6,8}.*"));
-        assertTrue(style.contains("RtsMainlineTheme.BUTTON_TEXT"));
-    }
-
-    @Test
     void 底栏紧凑框体全部进入Kit且不再调用旧屏幕助手() throws IOException {
         String[] renderers = {
                 "src/main/java/com/rtsbuilding/rtsbuilding/client/screen/panel/BottomPanelHeaderRenderer.java",

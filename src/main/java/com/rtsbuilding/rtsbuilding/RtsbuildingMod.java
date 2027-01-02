@@ -8,14 +8,13 @@ import com.rtsbuilding.rtsbuilding.common.RtsEntities;
 import com.rtsbuilding.rtsbuilding.common.RtsItems;
 import com.rtsbuilding.rtsbuilding.common.RtsMenuTypes;
 import com.rtsbuilding.rtsbuilding.common.config.RtsServerConfigRawSnapshot;
-import com.rtsbuilding.rtsbuilding.gametest.MekanismToolsCompatibilityGameTests;
 import com.rtsbuilding.rtsbuilding.server.api.impl.RtsAPIImpl;
 import com.rtsbuilding.rtsbuilding.server.camera.RtsCameraManager;
+import com.rtsbuilding.rtsbuilding.server.data.PlacedBlockTrackerData;
 import com.rtsbuilding.rtsbuilding.server.data.SaveScheduler;
 import com.rtsbuilding.rtsbuilding.server.feedback.RtsDamageFeedbackManager;
 import com.rtsbuilding.rtsbuilding.server.history.ServerHistoryManager;
 import com.rtsbuilding.rtsbuilding.server.pipeline.core.RtsPipelineRegistration;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsOperationDiagnostics;
 import com.rtsbuilding.rtsbuilding.server.plugin.RtsPluginService;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
 import com.rtsbuilding.rtsbuilding.server.service.*;
@@ -41,8 +40,9 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -99,7 +99,6 @@ public class RtsbuildingMod {
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::onConfigLoading);
         modEventBus.addListener(this::onConfigReloading);
-        modEventBus.addListener(this::registerCompatibilityGameTests);
         RtsEntities.register(modEventBus);
         RtsBlocks.register(modEventBus);
         RtsItems.register(modEventBus);
@@ -124,10 +123,6 @@ public class RtsbuildingMod {
         // ConfigWatcher 可能运行在 watcher 线程；迁移统一延后到 ServerStarting/ServerTick。
     }
 
-    private void registerCompatibilityGameTests(RegisterGameTestsEvent event) {
-        event.register(MekanismToolsCompatibilityGameTests.class);
-    }
-
     /**
      * 通用初始化，在模组加载的 Common 阶段执行。
      *
@@ -149,7 +144,6 @@ public class RtsbuildingMod {
 
         // 注册所有工作流管线，为蓝图放置、挖掘等操作建立处理链路
         RtsPipelineRegistration.registerAll();
-        RtsOperationDiagnostics.install();
 
         LOGGER.info("RTSBuilding 通用初始化完成");
     }
@@ -220,9 +214,8 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
-                // 清理旧世界/重连残留的相机实体
-                RtsCameraManager.cleanupOrphanCameras(serverPlayer.getServer());
+            if (event.getEntity() instanceof ServerPlayer serverPlayer
+                    && !(serverPlayer instanceof FakePlayer)) {
                 // 注册该玩家的伤害反馈会话
                 RtsDamageFeedbackManager.remember(serverPlayer);
                 // 加载玩家的进程数据（如已解锁的升级）
@@ -315,11 +308,11 @@ public class RtsbuildingMod {
             RtsWorkflowEngine.getInstance().clearAllData();
             RtsStoragePageRequestCoalescer.clearAll();
             RtsEffectAccumulator.INSTANCE.clearAll();
-            RtsDeveloperMetrics.clearAll();
-            com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerTraceRegistry.reset();
-            com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerHealthDiagnostics.reset();
-            com.rtsbuilding.rtsbuilding.common.diagnostics.RtsAsyncJsonlWriter
-                    .flush(java.time.Duration.ofSeconds(2));
+            PlacedBlockTrackerData.clearLoadedLevelCache();
+            RtsCameraManager.clearAllSessions();
+            ServerHistoryManager.clearAll();
+            RtsProgressRefresher.clearAll();
+            RtsDamageFeedbackManager.clearAll();
             if (durableFailure != null) throw durableFailure;
         }
 
@@ -342,8 +335,10 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            if (event.getEntity() instanceof ServerPlayer serverPlayer
+                    && !(serverPlayer instanceof FakePlayer)) {
                 try {
+                    RtsCameraManager.stopIfActive(serverPlayer);
                     // 先迁移 Session shadow，再冻结在线执行绑定并冲刷；顺序不可反转。
                     RtsTaskEngine.INSTANCE.preparePlayerDetach(serverPlayer);
                     RtsTaskEngine.INSTANCE.detachPlayer(serverPlayer.getUUID());
@@ -372,14 +367,35 @@ public class RtsbuildingMod {
                 RtsStoragePageRequestCoalescer.clearPlayer(serverPlayer.getUUID());
                 RtsCrossDimensionStorageWakeService.INSTANCE.releasePlayer(
                         serverPlayer.server, serverPlayer.getUUID());
-                RtsDeveloperMetrics.clearPlayer(serverPlayer.getUUID());
                 // 同步相关玩家持久化数据
                 RtsPluginService.syncRelatedPlayers(serverPlayer);
                 RtsEffectAccumulator.INSTANCE.clearPlayer(serverPlayer.getUUID());
                 // 清空撤销历史 —— 旧世界的 BlockPos 不适用于新世界
                 ServerHistoryManager.clear(serverPlayer.getUUID());
-                // 持久化该玩家的数据
+                // 持久化该玩家的数据并释放其工作流内存缓存
                 SaveScheduler.INSTANCE.onPlayerLogout(serverPlayer);
+                RtsWorkflowEngine.getInstance().clearPlayerData(serverPlayer.getUUID());
+            }
+        }
+
+        @SubscribeEvent
+        static void onPlayerDeath(LivingDeathEvent event) {
+            if (event.getEntity() instanceof ServerPlayer serverPlayer
+                    && !(serverPlayer instanceof FakePlayer)) {
+                RtsCameraManager.stopIfActive(serverPlayer);
+                ServiceRegistry.getInstance().pathfinding().cancel(serverPlayer);
+                RtsStorageTickService.INSTANCE.unregisterPlayer(serverPlayer);
+                RtsEndpointLeaseCache.INSTANCE.invalidatePlayer(serverPlayer.getUUID());
+            }
+        }
+
+        @SubscribeEvent
+        static void onPlayerClone(PlayerEvent.Clone event) {
+            if (event.getEntity() instanceof ServerPlayer newPlayer
+                    && !(newPlayer instanceof FakePlayer)) {
+                RtsCameraManager.stopIfActive(newPlayer);
+                RtsDamageFeedbackManager.remember(newPlayer);
+                RtsWorkflowEngine.getInstance().updatePlayerReference(newPlayer);
             }
         }
 
@@ -397,7 +413,8 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            if (event.getEntity() instanceof ServerPlayer serverPlayer
+                    && !(serverPlayer instanceof FakePlayer)) {
                 // 停止相机（坐标已失效，需重新定位）
                 RtsCameraManager.stopIfActive(serverPlayer);
                 // 取消旧维度的寻路任务
@@ -433,7 +450,8 @@ public class RtsbuildingMod {
          */
         @SubscribeEvent
         static void onPlayerTickPost(PlayerTickEvent.Post event) {
-            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            if (event.getEntity() instanceof ServerPlayer serverPlayer
+                    && !(serverPlayer instanceof FakePlayer)) {
                 // 驱动该玩家的每 Tick 任务（如挂起放置的进度消耗）
                 ServerTickOrchestrator.getInstance().onPlayerTickPost(serverPlayer);
                 // 更新该玩家的伤害反馈显示效果

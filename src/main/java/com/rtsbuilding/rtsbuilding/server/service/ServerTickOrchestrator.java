@@ -1,9 +1,7 @@
 package com.rtsbuilding.rtsbuilding.server.service;
 
-import com.rtsbuilding.rtsbuilding.compat.remote.RtsRemoteMenuCompat;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsFeature;
 import com.rtsbuilding.rtsbuilding.server.progression.RtsProgressionManager;
-import com.rtsbuilding.rtsbuilding.server.diagnostic.RtsServerHealthDiagnostics;
 import com.rtsbuilding.rtsbuilding.server.service.page.RtsStoragePageRequestCoalescer;
 import com.rtsbuilding.rtsbuilding.server.storage.session.RtsStorageSession;
 import com.rtsbuilding.rtsbuilding.server.task.RtsEffectAccumulator;
@@ -25,20 +23,14 @@ public final class ServerTickOrchestrator {
 
     public void onPlayerTickPost(ServerPlayer player) {
         RtsStorageSession session = ServiceRegistry.getInstance().session().getIfPresent(player);
-        if (session == null) return;
-        if (session.transfer.remoteMenuContainerId < 0
-                && !RtsRemoteMenuCompat.isSupportedRemoteMenu(player.containerMenu)) {
-            RtsRemoteMenuService.clearValidation(player, session);
-        }
-        if (session.transfer.remoteMenuContainerId >= 0
-                && (player.containerMenu == null
-                || player.containerMenu.containerId != session.transfer.remoteMenuContainerId)) {
+        if (session == null || session.transfer.remoteMenuContainerId < 0) return;
+        if (player.containerMenu == null
+                || player.containerMenu.containerId != session.transfer.remoteMenuContainerId) {
             RtsRemoteMenuService.clearValidation(player, session);
         }
     }
 
     public void tickMining(MinecraftServer server) {
-        RtsServerHealthDiagnostics.beginTick(server);
         var sessionService = ServiceRegistry.getInstance().session();
         var changes = RtsStorageTickService.INSTANCE.tick();
         for (var entry : changes.entrySet()) {
@@ -54,15 +46,11 @@ public final class ServerTickOrchestrator {
         }
 
         // 放置、拆除、挖掘、缓冲写回、蓝图、漏斗和已放置回收共用同一预算。
-        var taskStats = RtsTaskEngine.INSTANCE.tick(server);
-        RtsDeveloperMetrics.recordTaskTick(server, taskStats);
-        RtsServerHealthDiagnostics.completeTick(
-                server, taskStats, RtsTaskEngine.INSTANCE.queueDiagnostics());
+        RtsTaskEngine.INSTANCE.tick(server);
 
         RtsWorkflowEngine.getInstance().tickTimeoutService(
                 server, server.overworld().getGameTime());
         RtsStoragePageRequestCoalescer.flushPending();
-        var effectReport = RtsEffectAccumulator.INSTANCE.flush(server);
-        RtsDeveloperMetrics.recordEffectCommit(effectReport);
+        RtsEffectAccumulator.INSTANCE.flush(server);
     }
 }
